@@ -2,6 +2,8 @@
 
 30 November 2026 · Repository baseline `2c08b9a`
 
+Repository `NextX-Agency/Next-X-Dashboard` · Start from `main`
+
 ## What to fix first
 
 Put owners in control of the tools their team sees and the defaults those tools use. Use NextX Audio as the first editable preset. Fix the stock location, exchange-rate, and wallet issues in parallel, since they affect records today. Then use the same settings to shorten Add product and bring each business’s daily work to the first screen.
@@ -180,6 +182,29 @@ The audit used the checked-out source and a Chromium owner session in a disposab
 
 Some local fixture photos were missing, so the browser checks did not validate product imagery. The production configuration, deployed build, real sign-in, and staff and viewer sessions were outside this verification. The sample does not establish the real wallet roster or explain the reported one-location view. The added configuration findings come from source review. The alternate retail setup and configuration acceptance tasks are for the implementation phase.
 
+## Building from a cloud checkout
+
+Connect the GitHub repository `NextX-Agency/Next-X-Dashboard` to the build session and start from `main`. Use the repository root as the working directory, read `AGENTS.md`, and put implementation changes on a working branch based on `main`. Implement in checklist order. Return the tests run, any verification blocked by the runner, and the owner decisions still open. An attached copy of this audit gives the build session the specification. The connected repository supplies the application source, fixtures, and tests.
+
+The project pins Node.js 24 and pnpm 10.15.1. From the repository root, run the dependency install and code checks. [Project scripts and versions](../../package.json#L5)
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm lint
+pnpm test
+```
+
+For authenticated browser and write tests, use a disposable Postgres database in the runner and loopback URLs. The existing rehearsal guard expects `127.0.0.1:55432/nextly_migration_rehearsal` with `NEXTLY_LOCAL_REHEARSAL=1`. Create the rehearsal roles, apply the auth compatibility SQL, run migrations, and load `visual-seed.sql`. Use the fixture owner ID from that SQL as `NEXTLY_LOCAL_REHEARSAL_AUTH_USER_ID`. The current rehearsal wrappers call PowerShell or `psql.exe`. On Linux, use that runner’s native PostgreSQL tools for the same steps. Keep the rehearsal guard in place and use fixture settings and local endpoints in the build session. [Rehearsal setup](../NEXTX_DASHBOARD_2_0_GUIDE.md#12-the-local-rehearsal-database) · [Connection guard](../../src/lib/env.ts#L91) · [Auth fixture](../../scripts/rehearsal/auth-compat.sql) · [Seeded owner](../../scripts/rehearsal/visual-seed.sql#L168)
+
+With the seeded database and app running at `127.0.0.1:3100`, run the relevant Playwright suites in a separate shell. If database or browser setup is blocked by the runner, complete the checks it supports and report the missing prerequisite. [Playwright configuration](../../playwright.config.ts)
+
+```bash
+pnpm exec playwright install chromium
+E2E_DISPOSABLE_DB=1 E2E_BASE_URL=http://127.0.0.1:3100 \
+  pnpm exec playwright test --project=public dashboard-local pos purchasing-local
+```
+
 ## Implementation checklist
 
 ### First release
@@ -206,7 +231,7 @@ Some local fixture photos were missing, so the browser checks did not validate p
 ## Copy-paste implementation prompt
 
 ```text
-Work in D:/NextX-Dashboard-2.0. Read AGENTS.md and docs/audits/2026-11-30-nextx-audio-dashboard-usability-audit.md. Build one configurable dashboard with editable NextX Audio and general retail presets. Use the audit’s implementation handoff, regression cases, and checklist to guide the work. Reuse the current settings, design system, forms, variant IDs, and server actions where they fit. Keep existing installations on their current settings until the owner chooses a change.
+Work in the root of the connected GitHub repository NextX-Agency/Next-X-Dashboard. Start from main on a working branch. Read AGENTS.md and docs/audits/2026-11-30-nextx-audio-dashboard-usability-audit.md. Build one configurable dashboard with editable NextX Audio and general retail presets. Use the audit’s implementation handoff, regression cases, and checklist to guide the work. Reuse the current settings, design system, forms, variant IDs, and server actions where they fit. Keep existing installations on their current settings until the owner chooses a change.
 
 Add an owner-managed Business setup for supported modules, navigation, Overview actions and cards, branding, form fields, category attributes, locations, fulfillment, stock thresholds, pricing, wallet defaults, reports, and notifications. Give staff personal view preferences within their role. Use a shared source for visibility and availability so sidebar, phone tabs, search, home shortcuts, direct routes, and write actions agree. Hiding a tool changes discovery. Disabling it stops new work for that feature, shows affected workflows before saving, and preserves permitted history and exports. Keep server authorization, required transaction data, and audit history enforced. Record and allow reversal of setup changes.
 
@@ -216,5 +241,5 @@ Let staff view or enter prices in the currencies the business enables. For NextX
 
 Keep weight under Advanced and SKU optional in the audio preset, with a stable internal SKU when left blank. Let another business require a typed SKU and choose its own category attributes. Configure the Overview around enabled tasks and show the next action, readable location, and exact option on orders. Offer WhatsApp intake where enabled. Keep the existing single-business setup per installation and use the currencies the ledger supports.
 
-Run typecheck, lint, unit tests, and Playwright against a disposable local database. Use the same build for NextX Audio and a separate single-location, USD-only apparel setup. Verify that presets are editable, setting changes persist, disabled tools stay disabled through direct routes and writes, history stays accessible to permitted roles, and re-enabling works. Test desktop, phone, keyboard, and owner, staff, and viewer paths. Report checklist results and owner decisions still open. Keep implementation work local and use fixture data for every write.
+Run typecheck, lint, unit tests, and Playwright using the audit’s cloud checkout instructions. Use the same build for NextX Audio and a separate single-location, USD-only apparel setup. Verify that presets are editable, setting changes persist, disabled tools stay disabled through direct routes and writes, history stays accessible to permitted roles, and re-enabling works. Test desktop, phone, keyboard, and owner, staff, and viewer paths. Report checklist results, any checks blocked by the runner, and owner decisions still open. Use fixture data in a disposable database for all test writes. Keep production credentials and deployment outside the build session.
 ```
