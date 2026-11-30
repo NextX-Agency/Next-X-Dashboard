@@ -184,7 +184,7 @@ Some local fixture photos were missing, so the browser checks did not validate p
 
 ## Building from a cloud checkout
 
-Connect the GitHub repository `NextX-Agency/Next-X-Dashboard` to the build session and start from `main`. Use the repository root as the working directory, read `AGENTS.md`, and put implementation changes on a working branch based on `main`. Implement in checklist order. Return the tests run, any verification blocked by the runner, and the owner decisions still open. An attached copy of this audit gives the build session the specification. The connected repository supplies the application source, fixtures, and tests.
+Connect the GitHub repository `NextX-Agency/Next-X-Dashboard` to the build session and start from `main`. Use the repository root as the working directory, read `AGENTS.md`, and put implementation changes on a working branch based on `main`. The connected repository supplies the application source, fixtures, and tests. The prompt at the end gives the build agent ownership through production deployment and live verification.
 
 The project pins Node.js 24 and pnpm 10.15.1. From the repository root, run the dependency install and code checks. [Project scripts and versions](../../package.json#L5)
 
@@ -204,6 +204,16 @@ pnpm exec playwright install chromium
 E2E_DISPOSABLE_DB=1 E2E_BASE_URL=http://127.0.0.1:3100 \
   pnpm exec playwright test --project=public dashboard-local pos purchasing-local
 ```
+
+## Production release from the build session
+
+Confirm the active production app, its deployment mechanism, and the currently running revision before pushing a release. The repository describes an older legacy cutover and labels `deploy-pinned.sh` as staging-only. Check the connected deployment configuration for current evidence. If the live app is still the legacy system and launching this build would require an import, DNS change, or retirement of the old app, follow the separate cutover runbook. A normal app release covers the confirmed production target. [Deployment guide](../NEXTX_DASHBOARD_2_0_GUIDE.md#13-deploying-to-staging-owner-on-the-vps) · [Production cutover runbook](../NEXTX_PRODUCTION_CUTOVER.md) · [Staging script](../../deploy/vps/deploy-pinned.sh#L2)
+
+Before releasing, run the production build and the relevant checks on the release revision or artifact. Rehearse any required schema migration on an isolated copy, verify a recent backup and usable recovery path, and record the last healthy deployed revision. Keep existing settings, fixed prices, and wallet assignments as the default on upgrade. Ship owner-controlled settings for unresolved business choices so those choices can be made after release. For example, leave fixed public prices in place and leave rate-linked prices available as an opt-in. Apply the approved defaults to the test fixtures during verification.
+
+As soon as checks pass, land the verified changes on `main` through the repo’s normal branch rules. If the push triggers a production deploy, follow that run. Otherwise invoke the existing production deploy integration using credentials already provisioned to the runner or deployment platform. Confirm the deployment dashboard reports the expected revision, then verify HTTP 200 and `status: ready` from `/api/health` and read-only smoke checks for the public shop and staff routes the release affects. Use a disposable database for tests that create payments, orders, or stock movements. [Live health route](../../src/app/api/health/route.ts)
+
+Keep monitoring until the rollout is healthy or an actual blocker prevents further work. If health or smoke checks fail, diagnose the release and retry recoverable failures. Roll back to the last healthy app revision when the runbook confirms it is compatible with the current schema, then verify recovery. Use the documented migration recovery path if the previous app cannot run with the current schema. Report the pushed SHA, deployed SHA, live URL, and verification outcome, or name the exact missing permission, failed check, or cutover dependency. Never report the Git push alone as a live release.
 
 ## Implementation checklist
 
@@ -228,18 +238,27 @@ E2E_DISPOSABLE_DB=1 E2E_BASE_URL=http://127.0.0.1:3100 \
 - [ ] Search the configured option fields. Verify audio options with an IEM, DAC, cable, and bundle and apparel options with size and color.
 - [ ] Run the existing checks plus targeted regressions in an isolated database. Test owner, staff, and viewer access. Verify both business setups on the same build and record the acceptance results before rollout.
 
+### Production release
+
+- [ ] Confirm the active production target and release mechanism. Verify the production build, any schema migration, and the recovery path before an auto-deploying push.
+- [ ] Land the verified release on `main` and start production deployment immediately. Confirm the live revision and read-only smoke checks before marking the release complete.
+
 ## Copy-paste implementation prompt
 
 ```text
-Work in the root of the connected GitHub repository NextX-Agency/Next-X-Dashboard. Start from main on a working branch. Read AGENTS.md and docs/audits/2026-11-30-nextx-audio-dashboard-usability-audit.md. Build one configurable dashboard with editable NextX Audio and general retail presets. Use the audit’s implementation handoff, regression cases, and checklist to guide the work. Reuse the current settings, design system, forms, variant IDs, and server actions where they fit. Keep existing installations on their current settings until the owner chooses a change.
+Own the job from implementation through live production verification. You are authorized to land the verified release on main and deploy it to the confirmed NextX production application as soon as the checks pass. Keep working through routine decisions, fixes, retries, and monitoring without asking for a separate release confirmation. Use existing GitHub branch rules and approved deployment access.
+
+Work in the root of NextX-Agency/Next-X-Dashboard. Start from main on a working branch. Read AGENTS.md and docs/audits/2026-11-30-nextx-audio-dashboard-usability-audit.md. Build one configurable dashboard with editable NextX Audio and general retail presets. Use the audit’s handoff, regression cases, and checklist. Reuse current settings, forms, variant IDs, and server actions. Preserve existing installations’ settings on upgrade.
 
 Add an owner-managed Business setup for supported modules, navigation, Overview actions and cards, branding, form fields, category attributes, locations, fulfillment, stock thresholds, pricing, wallet defaults, reports, and notifications. Give staff personal view preferences within their role. Use a shared source for visibility and availability so sidebar, phone tabs, search, home shortcuts, direct routes, and write actions agree. Hiding a tool changes discovery. Disabling it stops new work for that feature, shows affected workflows before saving, and preserves permitted history and exports. Keep server authorization, required transaction data, and audit history enforced. Record and allow reversal of setup changes.
 
 Fix both stock adjustment sheets and align count flows. Carry the current location into the form and validate removals against that location on the server. Include active locations with zero stock for the selected item. Use one availability rule across the NextX Audio staff views. Keep a reconciliation path for signed stock discrepancies and retain historical movements.
 
-Let staff view or enter prices in the currencies the business enables. For NextX Audio, use USD and SRD and a dated manual exchange rate. Show the interpreted rate and effective date and validate decimal input, conversion, and rounding. Apply the proposed entered-currency rule after owner confirmation. Preserve public price lists and posted snapshots during migration. Add safe wallet editing and archive/restore. Use fixture data while the owner reviews the live locations, pricing policy, and wallets.
+Let staff view or enter prices in the currencies the business enables. For NextX Audio, use USD and SRD with a dated manual exchange rate. Show the interpreted rate and effective date. Verify decimal input, conversion, and rounding. Implement the entered-currency pricing rule for opt-in use while preserving fixed public prices and posted snapshots. Add safe wallet editing and archive/restore. Preserve the live location roster, current wallet assignments, and oversell policy unless the owner has already approved replacements. Ship the controls so unresolved rollout choices stay editable after deployment.
 
 Keep weight under Advanced and SKU optional in the audio preset, with a stable internal SKU when left blank. Let another business require a typed SKU and choose its own category attributes. Configure the Overview around enabled tasks and show the next action, readable location, and exact option on orders. Offer WhatsApp intake where enabled. Keep the existing single-business setup per installation and use the currencies the ledger supports.
 
-Run typecheck, lint, unit tests, and Playwright using the audit’s cloud checkout instructions. Use the same build for NextX Audio and a separate single-location, USD-only apparel setup. Verify that presets are editable, setting changes persist, disabled tools stay disabled through direct routes and writes, history stays accessible to permitted roles, and re-enabling works. Test desktop, phone, keyboard, and owner, staff, and viewer paths. Report checklist results, any checks blocked by the runner, and owner decisions still open. Use fixture data in a disposable database for all test writes. Keep production credentials and deployment outside the build session.
+Run typecheck, lint, unit tests, the production build, and relevant Playwright flows. Use a disposable fixture database for test writes. Verify NextX Audio and a single-location USD-only apparel setup on the same build. Confirm that disabled tools cannot create work, authorized history remains accessible, and re-enabling restores access. Test desktop, phone, keyboard, and owner, staff, and viewer paths. Use available CI or an isolated runner if the cloud session lacks a test prerequisite.
+
+Follow the audit’s production release steps. Confirm the real production target and deployment mechanism, rehearse required migrations, and record the last healthy revision and recovery path before landing changes. When checks pass, land the release on main and deploy immediately. Follow the auto-deploy if configured or trigger the existing production mechanism using provisioned access. Treat a legacy import, DNS cutover, or legacy shutdown as a separate operation. Keep watching until the expected revision is live, /api/health reports ready, and read-only smoke checks pass. If it fails, diagnose and retry or restore the previous compatible revision according to the release runbook. Report the commit, live URL, deployed revision, and check results. If a required approval, missing access, incompatible migration, or failed check actually blocks release, finish the independent work and identify the exact blocker.
 ```
