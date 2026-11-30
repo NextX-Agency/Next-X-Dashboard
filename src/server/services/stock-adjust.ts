@@ -1,8 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { consumeStock } from '@/lib/costing';
 import { mulDivRound } from '@/lib/money';
 import { type AdjustmentKind, adjustmentProblem } from '@/lib/stock-rules';
-import { productVariants } from '../db/schema';
+import { locations, productVariants } from '../db/schema';
 import { ActionError } from '../errors';
 import { lockValuation, logActivity, postStockMovement, type Tx } from './posting';
 
@@ -18,11 +18,57 @@ import { lockValuation, logActivity, postStockMovement, type Tx } from './postin
  * With a `locationId` the movement is booked to that location, and a removal is additionally
  * limited to what that location holds (legacy movements without a location count at the main one).
  */
+/**
+ * The location a new manual adjustment or count is posted to.
+ *
+ * A stock change without a place is how a correction ended up against the wrong shelf (audit
+ * 2026-11-30, #1), so new staff writes always name one: an explicit id must be an existing ACTIVE
+ * location; without one, the single active location is used, and with several the person has to
+ * choose. Only an installation with no active location at all posts unlocated (legacy behaviour).
+ * Historical unlocated movements are left as they are and still read at the main location.
+ */
+export async function resolveAdjustmentLocation(
+  tx: Tx,
+  locationId: string | null | undefined,
+): Promise<{ id: string; name: string } | null> {
+  if (locationId) {
+    const [location] = await tx
+      .select({ id: locations.id, name: locations.name, active: locations.active })
+      .from(locations)
+      .where(eq(locations.id, locationId))
+      .limit(1);
+    if (!location) {
+      throw new ActionError(
+        'That location no longer exists. Choose another location and try again.',
+      );
+    }
+    if (!location.active) {
+      throw new ActionError(
+        `${location.name} is no longer an active location. Choose another location and try again.`,
+      );
+    }
+    return { id: location.id, name: location.name };
+  }
+  const active = await tx
+    .select({ id: locations.id, name: locations.name })
+    .from(locations)
+    .where(eq(locations.active, true))
+    .orderBy(asc(locations.name))
+    .limit(2);
+  if (active.length === 0) return null;
+  if (active.length === 1) return active[0] ?? null;
+  throw new ActionError('Choose the location this change happened at.');
+}
+
 export type AdjustmentResult = {
   variantId: string;
   sku: string;
   onHandBefore: number;
   onHandAfter: number;
+  /** Where the movement was booked, and that location's figure before and after. */
+  locationName: string | null;
+  atLocationBefore: number | null;
+  atLocationAfter: number | null;
 };
 
 export async function postManualAdjustment(
@@ -57,7 +103,9 @@ export async function postManualAdjustment(
   });
   if (problem) throw new ActionError(input.nameSku ? `${variant.sku}: ${problem}` : problem);
 
-  if (input.locationId && input.quantity < 0) {
+  let atLocation: number | null = null;
+  let locationName: string | null = null;
+  if (input.locationId) {
     const [row] = await tx.execute<{ on_hand: string; name: string }>(sql`
       SELECT COALESCE(SUM(m.quantity), 0)::text AS on_hand,
              (SELECT name FROM locations WHERE id = ${input.locationId}) AS name
@@ -67,8 +115,9 @@ export async function postManualAdjustment(
               OR (m.location_id IS NULL
                   AND ${input.locationId} = (SELECT id FROM locations WHERE slug = 'main' LIMIT 1)))
     `);
-    const atLocation = Number(row?.on_hand ?? 0);
-    if (atLocation + input.quantity < 0) {
+    atLocation = Number(row?.on_hand ?? 0);
+    locationName = row?.name ?? null;
+    if (input.quantity < 0 && atLocation + input.quantity < 0) {
       const held = Math.max(atLocation, 0);
       throw new ActionError(
         `${input.nameSku ? `${variant.sku}: o` : 'O'}nly ${held} at ${row?.name ?? 'that location'}, so ${-input.quantity} cannot be removed there.`,
@@ -109,5 +158,8 @@ export async function postManualAdjustment(
     sku: variant.sku,
     onHandBefore: valuation.quantity,
     onHandAfter: valuation.quantity + input.quantity,
+    locationName,
+    atLocationBefore: atLocation,
+    atLocationAfter: atLocation === null ? null : atLocation + input.quantity,
   };
 }

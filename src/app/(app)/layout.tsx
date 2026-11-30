@@ -2,13 +2,19 @@ import type { Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { MemberProvider } from '@/components/providers/member-provider';
+import { SetupProvider } from '@/components/providers/setup-provider';
 import { MobileNavProvider, TabBar } from '@/components/shell/mobile-nav';
 import { ScrollChrome } from '@/components/shell/scroll-chrome';
 import { SetupBanner } from '@/components/shell/setup-banner';
 import { Sidebar } from '@/components/shell/sidebar';
+import { ToolNotice } from '@/components/shell/tool-notice';
 import { Topbar } from '@/components/shell/topbar';
+import { setupValues } from '@/lib/business-setup';
+import { isRateStale } from '@/lib/fx';
 import { REQUEST_ID_HEADER } from '@/lib/observability';
 import { requireMember } from '@/server/auth';
+import { getBusinessSetup } from '@/server/queries/business-setup';
+import { getLiveRate } from '@/server/queries/overview';
 import './mobile.css';
 import {
   getUnreadNotificationCount,
@@ -49,10 +55,20 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const requestId = (await headers()).get(REQUEST_ID_HEADER) ?? 'app-layout';
   const member = await requireMember(requestId);
   const currentMember = { fullName: member.fullName, email: member.email, role: member.role };
-  const [recentNotifications, unreadNotificationCount] = await Promise.all([
+  const [recentNotifications, unreadNotificationCount, setup, liveRate] = await Promise.all([
     listNotificationsForMember(member.id),
     getUnreadNotificationCount(member.id),
+    getBusinessSetup(),
+    getLiveRate(),
   ]);
+  // The rate in effect now (a future-dated rate is not used until its date), as the Overview reads it.
+  const rate = liveRate
+    ? {
+        micros: liveRate.rateMicros,
+        effectiveFrom: liveRate.effectiveFrom.toISOString(),
+        stale: isRateStale(liveRate.effectiveFrom),
+      }
+    : null;
   const notificationItems = recentNotifications.map((notification) => ({
     id: notification.id,
     title: notification.title,
@@ -63,40 +79,44 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <MemberProvider member={currentMember}>
-      <MobileNavProvider>
-        <ScrollChrome />
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
-        >
-          Skip to content
-        </a>
-        <div
-          lang="en"
-          className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
-        >
-          <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
-            <Sidebar />
-          </aside>
+      <SetupProvider setup={setupValues(setup)}>
+        <MobileNavProvider>
+          <ScrollChrome />
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
+          >
+            Skip to content
+          </a>
+          <div
+            lang="en"
+            className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
+          >
+            <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
+              <Sidebar />
+            </aside>
 
-          <div className="flex min-w-0 flex-col">
-            <Topbar
-              member={currentMember}
-              notifications={notificationItems}
-              unreadCount={unreadNotificationCount}
-            />
-            <SetupBanner />
-            <main
-              id="main"
-              tabIndex={-1}
-              className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
-            >
-              {children}
-            </main>
+            <div className="flex min-w-0 flex-col">
+              <Topbar
+                member={currentMember}
+                notifications={notificationItems}
+                unreadCount={unreadNotificationCount}
+                rate={rate}
+              />
+              <SetupBanner />
+              <ToolNotice />
+              <main
+                id="main"
+                tabIndex={-1}
+                className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
+              >
+                {children}
+              </main>
+            </div>
+            <TabBar />
           </div>
-          <TabBar />
-        </div>
-      </MobileNavProvider>
+        </MobileNavProvider>
+      </SetupProvider>
     </MemberProvider>
   );
 }

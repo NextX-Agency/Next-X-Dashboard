@@ -19,6 +19,7 @@ import {
   type PaymentBadgeCode,
   paymentBadgeOf,
 } from '@/lib/payment-status';
+import { availableToSell } from '@/lib/stock-rules';
 import { db } from '../db/client';
 import { productImageSql, variantImageSql } from './image-sql';
 import { clampPage, clampPerPage, type Page, toPage } from './paginate';
@@ -479,8 +480,11 @@ export type StockLevelRow = {
   productName: string;
   variantName: string;
   categoryName: string | null;
+  /** Signed ledger total across all locations. */
   onHand: number;
+  /** Active holds, in the same scope as `available` (the filtered location, or all). */
   reserved: number;
+  /** Units free to sell in scope: on hand minus holds, never below zero. */
   available: number;
   received: number;
   sold: number;
@@ -518,14 +522,6 @@ export async function listStock(
     );
   }
   if (query.category) conditions.push(sql`pr.category_id = ${query.category}`);
-  if (query.state === 'in') conditions.push(sql`s.on_hand > 0`);
-  if (query.state === 'out') conditions.push(sql`s.on_hand = 0`);
-  if (query.state === 'over') conditions.push(sql`s.on_hand < 0`);
-  if (query.state === 'low') {
-    conditions.push(
-      sql`s.on_hand > 0 AND s.on_hand <= COALESCE((SELECT low_stock_threshold FROM settings LIMIT 1), 0)`,
-    );
-  }
   // Legacy movements with no location count at the main location, as the shop's stock does.
   const atLocation = query.location
     ? sql`COALESCE((
@@ -535,7 +531,32 @@ export async function listStock(
                 OR (lm.location_id IS NULL AND ${query.location} = (SELECT id FROM locations WHERE slug = 'main' LIMIT 1)))
       ), 0)`
     : null;
-  if (atLocation) conditions.push(sql`${atLocation} <> 0`);
+  // Active holds in the same scope as the stock figure: the location's own, or all of them.
+  const reservedSql = sql`COALESCE((
+        SELECT SUM(r.quantity)
+          FROM inventory_reservations r
+         WHERE r.variant_id = s.variant_id
+           AND r.status = 'active'
+           AND (r.expires_at IS NULL OR r.expires_at > now())
+           ${query.location ? sql`AND r.location_id = ${query.location}` : sql``}
+      ), 0)`;
+  const heldSql = atLocation ?? sql`s.on_hand`;
+  // One availability rule for every filter (see `stockStatus`): units free to sell, floored at zero.
+  const availableSql = sql`GREATEST(${heldSql} - ${reservedSql}, 0)`;
+  const thresholdSql = sql`COALESCE((SELECT low_stock_threshold FROM settings LIMIT 1), 0)`;
+  const sellableSql = sql`(v.is_active AND pr.status <> 'archived')`;
+  if (query.state === 'in') conditions.push(sql`${availableSql} > ${thresholdSql}`);
+  if (query.state === 'low') {
+    conditions.push(sql`${availableSql} > 0 AND ${availableSql} <= ${thresholdSql}`);
+  }
+  if (query.state === 'out') conditions.push(sql`${availableSql} = 0 AND ${sellableSql}`);
+  // The owner's discrepancy view: the signed ledger figure below zero (sold beyond receipts).
+  if (query.state === 'over') conditions.push(sql`${heldSql} < 0`);
+  // A location's list shows what it holds or has on hold; its Out of stock view also shows every
+  // sellable variant it has none of, so an item stocked only elsewhere is not missing there.
+  if (atLocation && query.state !== 'out') {
+    conditions.push(sql`(${atLocation} <> 0 OR ${reservedSql} <> 0)`);
+  }
   const where = conditions.length > 0 ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``;
 
   const orderBy = STOCK_SORT[query.sort] ?? STOCK_SORT.name;
@@ -556,13 +577,7 @@ export async function listStock(
           JOIN purchase_orders p ON p.id = i.purchase_order_id
          WHERE i.variant_id = s.variant_id AND p.status IN ('ordered', 'shipped')
       ), 0)::text AS inbound,
-      COALESCE((
-        SELECT SUM(r.quantity)
-          FROM inventory_reservations r
-         WHERE r.variant_id = s.variant_id
-           AND r.status = 'active'
-           AND (r.expires_at IS NULL OR r.expires_at > now())
-      ), 0)::text AS reserved,
+      ${reservedSql}::text AS reserved,
       COUNT(*) OVER()::text AS total_count
     FROM v_stock_levels s
     JOIN product_variants v ON v.id = s.variant_id
@@ -581,6 +596,7 @@ export async function listStock(
       const onHand = num(row.on_hand);
       const reserved = num(row.reserved);
       const valueCents = num(row.value_cents);
+      const held = row.at_location === null ? onHand : num(row.at_location);
       return {
         variantId: text(row.variant_id),
         productId: text(row.product_id),
@@ -594,7 +610,7 @@ export async function listStock(
         categoryName: maybe(row.category_name),
         onHand,
         reserved,
-        available: onHand - reserved,
+        available: availableToSell(held, reserved),
         received: num(row.total_received),
         sold: num(row.total_sold),
         inbound: num(row.inbound),

@@ -17,10 +17,11 @@ import {
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ProductThumb } from '@/components/catalog/product-thumb';
+import { useShowsHref } from '@/components/providers/setup-provider';
 import { ViewportVars } from '@/components/ui/viewport';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
-import { ALL_NAV_ITEMS } from '@/lib/navigation';
+import { ALL_NAV_ITEMS, ALL_TOOLS_ITEM } from '@/lib/navigation';
 import { QUICK_ACTIONS } from '@/lib/quick-actions';
 import {
   GROUP_LABELS,
@@ -105,6 +106,7 @@ function matches(term: string, ...fields: (string | undefined)[]): boolean {
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const shows = useShowsHref();
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<RankedHit[]>([]);
   const [serialHits, setSerialHits] = useState<SerialHit[]>([]);
@@ -218,12 +220,15 @@ export function CommandPalette() {
   );
 
   const grouped = groupHits(hits);
+  // Tools hidden in Business setup are left out of jump suggestions; All tools still lists them.
+  const actions = ACTIONS.filter((action) => shows(action.href));
+  const pages = [...ALL_NAV_ITEMS.filter((item) => shows(item.href)), ALL_TOOLS_ITEM];
   const filteredActions = clean
-    ? ACTIONS.filter((action) => matches(clean, action.label, action.keywords, action.hint))
-    : ACTIONS;
+    ? actions.filter((action) => matches(clean, action.label, action.keywords, action.hint))
+    : actions;
   const filteredPages = clean
-    ? ALL_NAV_ITEMS.filter((item) => matches(clean, item.label, item.keywords?.join(' ')))
-    : ALL_NAV_ITEMS;
+    ? pages.filter((item) => matches(clean, item.label, item.keywords?.join(' ')))
+    : pages;
   const nothing =
     Boolean(clean) &&
     !loading &&

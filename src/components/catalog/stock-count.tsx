@@ -96,9 +96,12 @@ function readDraft(): Draft | null {
 export function StockCount({
   locations,
   suppliers,
+  initialLocationId,
 }: {
   locations: LocationOption[];
   suppliers: Option[];
+  /** The location the person was looking at (Inventory's filter), used before the main one. */
+  initialLocationId?: string | null;
 }) {
   const router = useRouter();
   const { role } = useMember();
@@ -106,7 +109,12 @@ export function StockCount({
   const canWrite = role !== 'viewer';
 
   const mainId =
-    locations.find((location) => location.slug === 'main')?.id ?? locations[0]?.id ?? null;
+    (initialLocationId && locations.some((location) => location.id === initialLocationId)
+      ? initialLocationId
+      : null) ??
+    locations.find((location) => location.slug === 'main')?.id ??
+    locations[0]?.id ??
+    null;
   const [mode, setMode] = useState<Mode>('count');
   const [locationId, setLocationId] = useState<string | null>(mainId);
   const [lines, setLines] = useState<Line[]>([]);
@@ -486,6 +494,11 @@ export function StockCount({
         ))}
       </div>
 
+      {locations.length === 1 && mode === 'count' ? (
+        <p className="text-[13px] text-ink-3">
+          Counting at <span className="text-ink">{locations[0]?.name}</span>
+        </p>
+      ) : null}
       {locations.length > 1 && mode === 'count' ? (
         <Field label="Counting at" htmlFor={`${formId}-place`}>
           <Select

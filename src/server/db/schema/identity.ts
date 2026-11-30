@@ -116,6 +116,14 @@ export const settings = pgTable(
     homepageComingNextEnabled: boolean().notNull().default(true),
     homepageComingNextLimit: integer().notNull().default(4),
 
+    /* ── Business setup (audit 2026-11-30, #5) ─────────────────────────────
+       Which tools this business shows, hides or turns off, the Overview's
+       main action and shortcuts, and the last few setups for undo. Validated
+       by `parseBusinessSetup` on every read; an empty object is the
+       application default, so an existing installation keeps its current
+       dashboard until an owner applies a change. */
+    businessSetup: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('settings_singleton_key').on(t.singleton)],

@@ -123,33 +123,129 @@ export const createWallet = ownerAction
     });
   });
 
-export const updateWallet = ownerAction
-  .metadata({ action: 'updated', entity: 'wallet' })
-  .inputSchema(walletSchema.extend({ id: uuid, active: z.boolean() }))
+/** What still depends on a wallet that is about to be archived. Not exported: in a 'use server'
+ *  file every export becomes a callable endpoint. */
+async function walletDependencies(tx: Tx, walletId: string) {
+  const [row] = await tx.execute<{ schedules: string }>(sql`
+    SELECT COUNT(*)::text AS schedules
+      FROM recurring_expenses WHERE wallet_id = ${walletId} AND is_active
+  `);
+  return {
+    activeSchedules: Number(row?.schedules ?? 0),
+    balanceCents: await walletBalanceCents(tx, walletId),
+  };
+}
+
+/**
+ * Edit a wallet's details. Status is NOT part of this (see `setWalletActive`), so editing never
+ * flips it, and a status change never wipes the notes (audit 2026-11-30, #4). Once a wallet has
+ * ledger entries its currency is fixed: changing it would reinterpret every amount already posted.
+ */
+export const editWallet = ownerAction
+  .metadata({ action: 'edited', entity: 'wallet' })
+  .inputSchema(walletSchema.extend({ id: uuid }))
   .action(async ({ parsedInput: input, ctx }) => {
     return db.transaction(async (tx) => {
-      const [wallet] = await tx
-        .update(wallets)
-        .set({
-          name: input.name,
-          kind: input.kind,
-          currency: input.currency,
-          locationId: input.locationId ?? null,
-          notes: input.notes ?? null,
-          active: input.active,
-          updatedAt: new Date(),
-        })
+      const [current] = await tx
+        .select()
+        .from(wallets)
         .where(eq(wallets.id, input.id))
-        .returning({ id: wallets.id, name: wallets.name });
-      if (!wallet) throw new ActionError('That wallet no longer exists.');
+        .limit(1)
+        .for('update');
+      if (!current) throw new ActionError('That wallet no longer exists.');
+      if (input.currency !== current.currency) {
+        const [used] = await tx.execute<{ n: string }>(
+          sql`SELECT COUNT(*)::text AS n FROM ledger_entries WHERE wallet_id = ${input.id}`,
+        );
+        if (Number(used?.n ?? 0) > 0) {
+          throw new ActionError(
+            `${current.name} already holds ${current.currency} entries, so its currency cannot change. Create a new ${input.currency} wallet instead.`,
+          );
+        }
+      }
+      const next = {
+        name: input.name,
+        kind: input.kind,
+        currency: input.currency,
+        locationId: input.locationId ?? null,
+        notes: input.notes ?? null,
+      };
+      const diff: Record<string, { from: unknown; to: unknown }> = {};
+      for (const key of Object.keys(next) as (keyof typeof next)[]) {
+        if ((current[key] ?? null) !== next[key]) {
+          diff[key] = { from: current[key] ?? null, to: next[key] };
+        }
+      }
+      if (Object.keys(diff).length === 0) return { id: current.id, name: current.name };
+      await tx
+        .update(wallets)
+        .set({ ...next, updatedAt: new Date() })
+        .where(eq(wallets.id, input.id));
       await logActivity(tx, {
         memberId: ctx.member.id,
-        action: 'updated wallet',
+        action: 'edited wallet',
         entityType: 'wallet',
-        entityId: wallet.id,
-        entityLabel: wallet.name,
+        entityId: current.id,
+        entityLabel: input.name,
+        diff,
       });
-      return wallet;
+      return { id: current.id, name: input.name };
+    });
+  });
+
+/**
+ * Archive or restore a wallet. Only the status changes: name, notes, links and ledger history are
+ * untouched, and an archived wallet's past entries stay readable. Archiving is refused while an
+ * active recurring expense pays from it, and a non-zero balance has to be confirmed, so money is
+ * never quietly parked in a wallet nobody can choose any more.
+ */
+export const setWalletActive = ownerAction
+  .metadata({ action: 'changed status of', entity: 'wallet' })
+  .inputSchema(
+    z.object({ id: uuid, active: z.boolean(), confirmBalance: z.boolean().default(false) }),
+  )
+  .action(async ({ parsedInput: input, ctx }) => {
+    return db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({
+          id: wallets.id,
+          name: wallets.name,
+          active: wallets.active,
+          currency: wallets.currency,
+        })
+        .from(wallets)
+        .where(eq(wallets.id, input.id))
+        .limit(1)
+        .for('update');
+      if (!current) throw new ActionError('That wallet no longer exists.');
+      if (current.active === input.active)
+        return { id: current.id, name: current.name, active: current.active };
+      if (!input.active) {
+        const deps = await walletDependencies(tx, input.id);
+        if (deps.activeSchedules > 0) {
+          throw new ActionError(
+            `${deps.activeSchedules} active recurring ${deps.activeSchedules === 1 ? 'expense pays' : 'expenses pay'} from ${current.name}. Move ${deps.activeSchedules === 1 ? 'it' : 'them'} to another wallet or pause ${deps.activeSchedules === 1 ? 'it' : 'them'} first.`,
+          );
+        }
+        if (deps.balanceCents !== 0 && !input.confirmBalance) {
+          throw new ActionError(
+            `${current.name} still holds a balance. Transfer it out first, or confirm that it should be archived with its balance.`,
+          );
+        }
+      }
+      await tx
+        .update(wallets)
+        .set({ active: input.active, updatedAt: new Date() })
+        .where(eq(wallets.id, input.id));
+      await logActivity(tx, {
+        memberId: ctx.member.id,
+        action: input.active ? 'restored wallet' : 'archived wallet',
+        entityType: 'wallet',
+        entityId: current.id,
+        entityLabel: current.name,
+        diff: { active: { from: !input.active, to: input.active } },
+      });
+      return { id: current.id, name: current.name, active: input.active };
     });
   });
 

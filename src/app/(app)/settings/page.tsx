@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { RateSheet, SettingsSheet } from '@/components/forms/finance-sheets';
@@ -7,6 +8,7 @@ import { MemberActions } from '@/components/forms/row-actions';
 import { PageHeader } from '@/components/patterns/page-header';
 import { PublicCopyPreview } from '@/components/settings/public-copy-preview';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   MobileList,
   MobileRow,
@@ -38,6 +40,17 @@ export default async function SettingsPage() {
         title="Settings"
         description="The exchange rate, the team, and the thresholds the dashboard reads from."
       />
+      <Surface className="mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="font-semibold text-[14px] text-ink">Business setup</p>
+          <p className="text-[13px] text-ink-3">
+            Presets, which tools are shown, hidden or turned off, and the Overview shortcuts.
+          </p>
+        </div>
+        <Button asChild variant="secondary">
+          <Link href={'/settings/setup' as Route}>Open Business setup</Link>
+        </Button>
+      </Surface>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Surface className="overflow-clip">
           <SurfaceHeader
@@ -305,7 +318,12 @@ async function RateAction() {
   if (member?.role !== 'owner') {
     return <span className="text-[12px] text-ink-4">Only an owner can set the rate</span>;
   }
-  return <RateSheet currentRate={rates[0]?.rateMicros ?? null} />;
+  return (
+    <RateSheet
+      currentRate={rates[0]?.rateMicros ?? null}
+      currentEffectiveFrom={rates[0]?.effectiveFrom ?? null}
+    />
+  );
 }
 
 async function SettingsAction() {

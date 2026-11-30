@@ -21,7 +21,7 @@ export default async function ExchangeRatesPage() {
   const member = await getCurrentMember();
   const rates = isDatabaseConfigured()
     ? await db.execute<Record<string, string | null>>(
-        sql`SELECT rate_micros::text, effective_from::text, source, note FROM fx_rates ORDER BY effective_from DESC LIMIT 100`,
+        sql`SELECT rate_micros::text, effective_from::text, source, note FROM fx_rates WHERE base = 'USD' AND quote = 'SRD' ORDER BY effective_from DESC LIMIT 100`,
       )
     : [];
   return (
@@ -31,7 +31,10 @@ export default async function ExchangeRatesPage() {
         description="USD → SRD rates are historical snapshots. No edit rewrites a past payment, expense or invoice."
         action={
           member?.role === 'owner' ? (
-            <FinanceRateSheet />
+            <FinanceRateSheet
+              currentRate={rates[0] ? Number(rates[0].rate_micros ?? 0) || null : null}
+              currentEffectiveFrom={rates[0]?.effective_from ?? null}
+            />
           ) : (
             <span className="text-[12px] text-ink-4">Only an owner can add a rate</span>
           )

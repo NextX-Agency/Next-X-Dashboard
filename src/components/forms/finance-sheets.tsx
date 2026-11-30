@@ -1,10 +1,17 @@
 'use client';
 
-import { PackageCheck, Plus, Settings2 } from 'lucide-react';
+import { PackageCheck, Settings2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAction } from 'next-safe-action/hooks';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { AdjustmentPreview } from '@/components/catalog/adjust-sheet';
+import {
+  initialStockLocation,
+  locationShortfall,
+  onHandAt,
+  StockLocationField,
+} from '@/components/catalog/location-choice';
 import { PublicCopyPreview } from '@/components/settings/public-copy-preview';
 import { Button } from '@/components/ui/button';
 import { Field, FieldRow, Input, Select, Textarea } from '@/components/ui/field';
@@ -14,105 +21,31 @@ import { SubmitButton } from '@/components/ui/submit-button';
 import { businessDateInput } from '@/lib/business-date';
 import { formatMoney } from '@/lib/money';
 import { adjustmentProblem } from '@/lib/stock-rules';
-import { createFxRate, updateSettings } from '@/server/actions/finance';
+import { updateSettings } from '@/server/actions/finance';
 import { adjustStock } from '@/server/actions/products';
 import { receivePurchaseOrder } from '@/server/actions/purchase-orders';
+import type { LocationOption } from '@/server/queries/pickers';
+import { FinanceRateSheet } from './finance-rate-sheet';
 
 const today = () => businessDateInput();
 
 /* ── Exchange rate ───────────────────────────────────────────────────────── */
 
-export function RateSheet({ currentRate }: { currentRate: number | null }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [rate, setRate] = useState('');
-  const [effectiveFrom, setEffectiveFrom] = useState(today());
-  const [note, setNote] = useState('');
-
-  const { execute, isPending } = useAction(createFxRate, {
-    onSuccess() {
-      toast.success('Exchange rate updated', {
-        description: 'Transactions recorded from now on use it. Past ones keep theirs.',
-      });
-      setOpen(false);
-      setRate('');
-      setNote('');
-      router.refresh();
-    },
-    onError({ error }) {
-      toast.error(error.serverError ?? 'Could not set the rate');
-    },
-  });
-
+/** Settings' "New rate": the same sheet as Exchange rates, so both read and confirm alike. */
+export function RateSheet({
+  currentRate,
+  currentEffectiveFrom,
+}: {
+  currentRate: number | null;
+  currentEffectiveFrom?: string | null;
+}) {
   return (
-    <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-        <Plus className="size-3.5" /> New rate
-      </Button>
-      <Sheet
-        open={open}
-        onOpenChange={setOpen}
-        title="Set the exchange rate"
-        description="This adds a new dated rate rather than editing the old one. Every past transaction keeps the rate it was recorded with, so no historical report can move."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <SubmitButton form="rate-form" pending={isPending}>
-              Set rate
-            </SubmitButton>
-          </>
-        }
-      >
-        <form
-          id="rate-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            execute({ rate, effectiveFrom, note: note || undefined });
-          }}
-        >
-          <SheetSection title="Rate">
-            <Field
-              label="SRD per USD"
-              htmlFor="rate"
-              hint={
-                currentRate
-                  ? `Currently ${(currentRate / 1_000_000).toFixed(4)}`
-                  : 'None set yet'
-              }
-              required
-            >
-              <Input
-                id="rate"
-                numeric
-                inputMode="decimal"
-                placeholder="38.5"
-                value={rate}
-                required
-                onChange={(event) => setRate(event.target.value)}
-              />
-            </Field>
-            <Field label="Effective from" htmlFor="effectiveFrom" required>
-              <Input
-                id="effectiveFrom"
-                type="date"
-                value={effectiveFrom}
-                required
-                onChange={(event) => setEffectiveFrom(event.target.value)}
-              />
-            </Field>
-            <Field label="Note" htmlFor="note" hint="Where the rate came from">
-              <Textarea
-                id="note"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </Field>
-          </SheetSection>
-        </form>
-      </Sheet>
-    </>
+    <FinanceRateSheet
+      currentRate={currentRate}
+      currentEffectiveFrom={currentEffectiveFrom ?? null}
+      size="sm"
+      variant="secondary"
+    />
   );
 }
 
@@ -954,10 +887,19 @@ export function StockAdjustSheet({
   variantId,
   label,
   onHand,
+  locations,
+  held,
+  initialLocationId,
 }: {
   variantId: string;
   label: string;
   onHand: number;
+  /** Every active location, offered even where this item has nothing yet. */
+  locations: LocationOption[];
+  /** The item's units per location. */
+  held: { id: string; onHand: number }[];
+  /** The location Inventory is filtered to, if any. */
+  initialLocationId?: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -965,20 +907,30 @@ export function StockAdjustSheet({
   const [kind, setKind] = useState<'adjustment' | 'write_off' | 'return'>('adjustment');
   const [reason, setReason] = useState('');
   const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState<string | null>(() =>
+    initialStockLocation(locations, initialLocationId),
+  );
+  const locationName = locations.find((location) => location.id === locationId)?.name ?? null;
+  const needsLocation = locations.length > 1 && !locationId;
+  const atLocation = onHandAt(held, locationId);
 
   // The same rules the server applies, judged against the on-hand figure this screen was given.
   // The server re-checks against the locked figure, so this only spares a round trip.
   const trimmedQuantity = quantity.trim();
+  const parsed = /^[-+]?\d+$/.test(trimmedQuantity) ? Number(trimmedQuantity) : null;
   const problem =
     trimmedQuantity === ''
       ? null
-      : adjustmentProblem({ kind, quantity: Number(trimmedQuantity), onHand });
+      : (adjustmentProblem({ kind, quantity: Number(trimmedQuantity), onHand }) ??
+        locationShortfall(parsed, atLocation, locationName));
   const shownProblem = problem ?? serverMessage;
 
   const { execute, isPending } = useAction(adjustStock, {
     onSuccess({ data }) {
       toast.success(`${data?.sku} adjusted`, {
-        description: `Now ${data?.onHand} on hand.`,
+        description: data?.locationName
+          ? `Now ${data.atLocation} at ${data.locationName}, ${data.onHand} in total.`
+          : `Now ${data?.onHand} on hand.`,
       });
       setOpen(false);
       setQuantity('');
@@ -1012,7 +964,7 @@ export function StockAdjustSheet({
             <SubmitButton
               form="adjust-form"
               pending={isPending}
-              disabled={isPending || problem !== null}
+              disabled={isPending || problem !== null || needsLocation}
             >
               Record adjustment
             </SubmitButton>
@@ -1023,12 +975,22 @@ export function StockAdjustSheet({
           id="adjust-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (problem) return;
+            if (problem || needsLocation) return;
             setServerMessage(null);
-            execute({ variantId, quantity: Number(quantity), reason, kind });
+            execute({ variantId, quantity: Number(quantity), reason, kind, locationId });
           }}
         >
           <SheetSection title={label} hint={`${onHand} on hand right now`}>
+            <StockLocationField
+              id="adjust-location"
+              locations={locations}
+              value={locationId}
+              held={held}
+              onChange={(next) => {
+                setLocationId(next);
+                setServerMessage(null);
+              }}
+            />
             <Field label="Kind" htmlFor="kind">
               <Select
                 id="kind"
@@ -1073,6 +1035,15 @@ export function StockAdjustSheet({
                 onChange={(event) => setReason(event.target.value)}
               />
             </Field>
+            {parsed !== null && parsed !== 0 && !problem ? (
+              <AdjustmentPreview
+                item={label}
+                locationName={locationName}
+                atLocation={atLocation}
+                quantity={parsed}
+                onHand={onHand}
+              />
+            ) : null}
           </SheetSection>
         </form>
       </Sheet>

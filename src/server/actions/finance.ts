@@ -31,6 +31,7 @@ import {
   walletBelowZero,
 } from '../services/posting';
 import { rateForRecord, rateOn } from '../services/rates';
+import { assertToolEnabled } from '../services/tool-guard';
 import { ActionError, ownerAction, writeAction } from './client';
 
 /** A second identical submit inside this window is a double click or a retry,
@@ -199,6 +200,7 @@ export const saveRecurringExpense = ownerAction
   .metadata({ action: 'saved', entity: 'recurring expense schedule' })
   .inputSchema(recurringExpenseSchema.extend({ id: uuid.optional() }))
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('recurringExpenses');
     const result = await db.transaction(async (tx) => {
       const walletId = input.walletId ?? null;
       if (input.isActive && input.autoPost) {
@@ -269,6 +271,7 @@ export const setRecurringExpenseActive = ownerAction
   .metadata({ action: 'changed status of', entity: 'recurring expense schedule' })
   .inputSchema(z.object({ id: uuid, isActive: z.boolean() }))
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('recurringExpenses');
     const updated = await db.transaction(async (tx) => {
       if (input.isActive) {
         const [schedule] = await tx

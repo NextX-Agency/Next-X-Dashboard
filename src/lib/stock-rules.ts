@@ -33,3 +33,28 @@ export function adjustmentProblem(input: {
   }
   return null;
 }
+
+/**
+ * The three everyday stock states staff see (audit 2026-11-30, #2), judged on units AVAILABLE TO
+ * SELL in the chosen scope (one location, or all of them): on hand minus active holds, never below
+ * zero. One rule for filters, badges, chips and counts, so they cannot disagree. A signed shortfall
+ * (sold more than received) still reads Out of stock here; the signed figure stays in the ledger
+ * and in the owner's discrepancy view.
+ */
+export type StockStatus = 'available' | 'low' | 'out';
+
+export function availableToSell(onHand: number, reserved: number): number {
+  return Math.max(onHand - reserved, 0);
+}
+
+export function stockStatus(available: number, lowStockThreshold: number): StockStatus {
+  if (available <= 0) return 'out';
+  if (available <= lowStockThreshold) return 'low';
+  return 'available';
+}
+
+export const STOCK_STATUS_LABEL: Record<StockStatus, string> = {
+  available: 'Available',
+  low: 'Low stock',
+  out: 'Out of stock',
+};

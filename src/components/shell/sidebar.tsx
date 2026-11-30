@@ -1,9 +1,11 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useShowsHref } from '@/components/providers/setup-provider';
 import { cn } from '@/lib/cn';
 import { isGroupOpen, type NavToggles, revealCurrentGroup } from '@/lib/nav-toggle';
 import { activeNavGroup, activeNavItem, NAVIGATION } from '@/lib/navigation';
@@ -33,6 +35,12 @@ export function Sidebar({
   const pathname = usePathname();
   const currentGroup = activeNavGroup(pathname)?.id;
   const currentItem = activeNavItem(pathname);
+  const shows = useShowsHref();
+  // Tools hidden in Business setup leave the menu, except the page you are on.
+  const groups = NAVIGATION.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item === currentItem || shows(item.href)),
+  })).filter((group) => group.items.length > 0);
   // Groups the user has toggled by hand; anything absent follows the current page.
   const [toggled, setToggled] = useState<NavToggles>({});
   // On a route change, forget a manual "closed" on the destination's group (derived-state update
@@ -64,7 +72,7 @@ export function Sidebar({
       ) : null}
 
       <ul className="flex flex-col gap-0.5">
-        {NAVIGATION.map((group) => {
+        {groups.map((group) => {
           const single = group.items.length === 1;
           const open = isGroupOpen(toggled, group.id, currentGroup);
           const GroupIcon = group.Icon;
@@ -148,6 +156,15 @@ export function Sidebar({
           );
         })}
       </ul>
+      <div className="mt-auto px-2.5">
+        <Link
+          href={'/tools' as Route}
+          onClick={onNavigate}
+          className="inline-flex min-h-11 items-center text-[12.5px] text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring lg:min-h-0"
+        >
+          All tools
+        </Link>
+      </div>
     </nav>
   );
 }

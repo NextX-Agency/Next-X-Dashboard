@@ -17,6 +17,7 @@ import {
 } from '../db/schema';
 import { logActivity, postLedgerEntry, walletBalanceCents } from '../services/posting';
 import { rateForRecord, rateOn } from '../services/rates';
+import { assertToolEnabled } from '../services/tool-guard';
 import { ActionError, ownerAction } from './client';
 
 const rateBps = z.number().int().min(0).max(10_000);
@@ -41,6 +42,7 @@ export const saveSellerProfile = ownerAction
   .metadata({ action: 'saved', entity: 'seller' })
   .inputSchema(sellerProfileSchema)
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('commissions');
     const result = await db.transaction(async (tx) => {
       if (input.locationId) {
         const [location] = await tx
@@ -92,6 +94,7 @@ export const setLocationCommissionRate = ownerAction
   .metadata({ action: 'updated', entity: 'location_commission_rate' })
   .inputSchema(z.object({ locationId: uuid, rateBps }))
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('commissions');
     const location = await db.transaction(async (tx) => {
       const [updated] = await tx
         .update(locations)

@@ -45,7 +45,10 @@ export const rateInput = z
     try {
       return parseRate(value);
     } catch {
-      ctx.addIssue({ code: 'custom', message: 'Enter a rate like 38.5' });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Enter a rate like 38.50 or 38,50 (one decimal separator)',
+      });
       return z.NEVER;
     }
   });

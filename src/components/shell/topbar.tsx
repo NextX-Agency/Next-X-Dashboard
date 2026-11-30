@@ -1,11 +1,14 @@
 'use client';
 
 import { ChevronDown, LogOut, Settings, Store } from 'lucide-react';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Item, Label, Menu, Separator } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/cn';
+import { formatDate } from '@/lib/format';
+import { formatRate } from '@/lib/fx';
 import { CommandPalette } from './command-palette';
 import { MenuButton } from './mobile-nav';
 import { NotificationBell, type NotificationBellItem } from './notification-bell';
@@ -17,20 +20,56 @@ export type TopbarMember = {
   role: 'owner' | 'staff' | 'viewer';
 };
 
+/**
+ * The rate every SRD figure is converted with, and its date, always in view (audit 2026-11-30, #3).
+ * Links to Exchange rates; says so when it is missing or more than a week old.
+ */
+function RateChip({ rate }: { rate: TopbarRate }) {
+  const label = rate ? `1 USD = SRD ${formatRate(rate.micros, 2)}` : 'No exchange rate';
+  const detail = rate
+    ? `Exchange rate since ${formatDate(rate.effectiveFrom)}${rate.stale ? ', more than a week old' : ''}`
+    : 'No USD to SRD rate is recorded, so SRD prices cannot be shown';
+  return (
+    <Link
+      href={'/exchange-rates' as Route}
+      title={detail}
+      aria-label={`${label}. ${detail}. Open exchange rates.`}
+      className={cn(
+        'tabular inline-flex h-11 shrink-0 items-center gap-1.5 rounded-control px-2 text-[12px] sm:h-8',
+        'hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+        rate && !rate.stale ? 'text-ink-3' : 'text-warning',
+      )}
+    >
+      <span className="max-sm:hidden">{label}</span>
+      <span className="sm:hidden">
+        {rate ? `SRD ${formatRate(rate.micros, 2)}` : 'No rate'}
+      </span>
+      {rate?.stale || !rate ? (
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+      ) : null}
+    </Link>
+  );
+}
+
 const ROLE_LABEL: Record<TopbarMember['role'], string> = {
   owner: 'Owner',
   staff: 'Staff',
   viewer: 'Read only',
 };
 
+export type TopbarRate = { micros: number; effectiveFrom: string; stale: boolean } | null;
+
 export function Topbar({
   member,
   notifications,
   unreadCount,
+  rate,
 }: {
   member: TopbarMember;
   notifications: NotificationBellItem[];
   unreadCount: number;
+  /** The active USD → SRD rate, shown to everyone who prices in either currency. */
+  rate?: TopbarRate;
 }) {
   const router = useRouter();
 
@@ -54,6 +93,8 @@ export function Topbar({
           <Store className="size-4" /> <span className="hidden sm:inline">View shop</span>
         </Link>
       </Button>
+
+      <RateChip rate={rate ?? null} />
 
       {/* On phones the theme lives in the navigation drawer. */}
       <div className="max-md:hidden">

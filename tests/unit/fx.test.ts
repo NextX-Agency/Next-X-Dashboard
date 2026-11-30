@@ -49,3 +49,27 @@ describe('isRateStale', () => {
     expect(isRateStale(new Date('2026-08-29T00:00:00Z'), now)).toBe(false);
   });
 });
+
+describe('decimal comma and ambiguous rates (audit 2026-11-30)', () => {
+  it('reads a single comma as the decimal separator', async () => {
+    const { parseRate } = await import('@/lib/fx');
+    expect(parseRate('38,5')).toBe(38_500_000);
+    expect(parseRate(' 38,50 ')).toBe(38_500_000);
+  });
+
+  it('refuses a rate with more than one separator instead of guessing', async () => {
+    const { parseRate, readRateInput } = await import('@/lib/fx');
+    expect(() => parseRate('1,038.5')).toThrow(TypeError);
+    expect(() => parseRate('38.5.0')).toThrow(TypeError);
+    const reading = readRateInput('1.038,5');
+    expect(reading.ok).toBe(false);
+    if (!reading.ok) expect(reading.message).toMatch(/one decimal separator/);
+  });
+
+  it('reports an empty field separately from a bad one', async () => {
+    const { readRateInput } = await import('@/lib/fx');
+    expect(readRateInput('  ')).toEqual({ ok: false, empty: true, message: 'Enter the rate.' });
+    expect(readRateInput('abc').ok).toBe(false);
+    expect(readRateInput('40')).toEqual({ ok: true, micros: 40_000_000 });
+  });
+});

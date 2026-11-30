@@ -16,6 +16,8 @@ export type WalletRow = {
   kind: string;
   currency: CurrencyCode;
   locationId: string | null;
+  locationName: string | null;
+  notes: string | null;
   active: boolean;
   balanceCents: Cents;
   entryCount: number;
@@ -24,10 +26,13 @@ export type WalletRow = {
 export async function listWallets(): Promise<WalletRow[]> {
   if (!isDatabaseConfigured()) return [];
   const rows = await db.execute<Record<string, string | null>>(sql`
-    SELECT wallet_id, name, kind, currency::text, location_id,
-           active::text, balance_cents::text, entry_count::text
-      FROM v_wallet_balances
-     ORDER BY active DESC, currency, name
+    SELECT b.wallet_id, b.name, b.kind, b.currency::text, b.location_id,
+           b.active::text, b.balance_cents::text, b.entry_count::text,
+           l.name AS location_name, w.notes
+      FROM v_wallet_balances b
+      JOIN wallets w ON w.id = b.wallet_id
+      LEFT JOIN locations l ON l.id = b.location_id
+     ORDER BY b.active DESC, b.currency, b.name
   `);
   return rows.map((row) => ({
     id: text(row.wallet_id),
@@ -35,6 +40,8 @@ export async function listWallets(): Promise<WalletRow[]> {
     kind: text(row.kind),
     currency: text(row.currency, 'USD') as CurrencyCode,
     locationId: maybe(row.location_id),
+    locationName: maybe(row.location_name),
+    notes: maybe(row.notes),
     active: text(row.active) === 'true',
     balanceCents: num(row.balance_cents),
     entryCount: num(row.entry_count),

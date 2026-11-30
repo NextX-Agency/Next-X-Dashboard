@@ -250,6 +250,9 @@ export async function defaultWalletFor(
         AND ${wallets.kind} = ${input.method}
         AND ${wallets.active} = true`,
     )
+    // Deterministic: with several matching wallets, always the oldest, never whichever row the
+    // planner returns first. Archive duplicates (Wallets) to change which one is used.
+    .orderBy(wallets.createdAt)
     .limit(1);
   if (exact) return exact.id;
 

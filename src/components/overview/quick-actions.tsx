@@ -1,54 +1,57 @@
-import { ClipboardCheck, ClipboardList, Coins, Package, Plus, Receipt } from 'lucide-react';
+import {
+  Boxes,
+  ClipboardCheck,
+  ClipboardList,
+  Coins,
+  FileText,
+  type LucideIcon,
+  MessageSquareText,
+  Package,
+  PackagePlus,
+  Plus,
+  Receipt,
+  Truck,
+  Users,
+} from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
+import type { ShortcutDefinition, ShortcutId } from '@/lib/business-setup';
 import { cn } from '@/lib/cn';
 
-const ACTIONS = [
-  {
-    href: '/pos' as Route,
-    title: 'Quick sale',
-    hint: 'Pick, pay, send the receipt',
-    Icon: Plus,
-    primary: true,
-  },
-  {
-    href: '/sales/new',
-    title: 'Full sale form',
-    hint: 'Dates, deposits, drafts',
-    Icon: Receipt,
-  },
-  {
-    href: '/inventory/count' as Route,
-    title: 'Count stock',
-    hint: 'Count and reconcile',
-    Icon: ClipboardCheck,
-  },
-  {
-    // Opens the "Log expense" sheet straight away (see lib/use-url-sheet.ts).
-    href: '/expenses?new=1' as Route,
-    title: 'Log expense',
-    hint: 'Money that went out',
-    Icon: Coins,
-  },
-  { href: '/orders', title: 'Orders', hint: 'Confirm, collect, fulfil', Icon: ClipboardList },
-  { href: '/items', title: 'Products', hint: 'Find, edit, publish', Icon: Package },
-] as const;
+const ICONS: Record<ShortcutId, LucideIcon> = {
+  'quick-sale': Plus,
+  orders: ClipboardList,
+  products: Package,
+  'add-product': PackagePlus,
+  inventory: Boxes,
+  'count-stock': ClipboardCheck,
+  'full-sale': Receipt,
+  'log-expense': Coins,
+  requests: MessageSquareText,
+  customers: Users,
+  'new-purchase-order': Truck,
+  reports: FileText,
+};
 
 /**
  * The jobs staff do every day, one click from Home, each landing on the form itself rather than a
  * list where possible. The first is the primary action and is the only filled tile; the rest are
- * quiet. Nothing here is decoration: each tile is a plain link. Seven tiles would orphan one, so
- * there are six: 2 x 3 on a phone, 3 x 2 on a tablet, one row on a wide screen.
+ * quiet. Nothing here is decoration: each tile is a plain link. Which tiles, and in what order, is
+ * the owner's choice in Business setup (up to six: 2 x 3 on a phone, 3 x 2 on a tablet, one row on
+ * a wide screen); a tool that is hidden or turned off drops its tile.
  */
-export function QuickActions() {
+export function QuickActions({ shortcuts }: { shortcuts: ShortcutDefinition[] }) {
+  if (shortcuts.length === 0) return null;
   return (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
-      {ACTIONS.map(({ href, title, hint, Icon, ...rest }) => {
-        const primary = 'primary' in rest;
+      {shortcuts.map(({ id, href, title, hint }, index) => {
+        // The first shortcut is the main job of the day and the only filled tile.
+        const primary = index === 0;
+        const Icon = ICONS[id as ShortcutId] ?? Plus;
         return (
-          <li key={href}>
+          <li key={id}>
             <Link
-              href={href}
+              href={href as Route}
               className={cn(
                 'flex min-h-14 flex-row items-center gap-3 rounded-card border p-3 transition-colors sm:min-h-[108px] sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 sm:p-4',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',

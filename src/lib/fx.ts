@@ -16,12 +16,27 @@ export const RATE_SCALE = 1_000_000;
 
 export type RateMicros = number;
 
+/**
+ * Read a typed rate. A single comma is a decimal comma ("38,5" is 38.5): Suriname writes decimals
+ * that way, and silently dropping the comma once turned 38,5 into 385 (audit 2026-11-30, #3).
+ * Anything ambiguous (both a comma and a point, or several of either) is refused rather than guessed.
+ */
+export function normaliseRateText(input: string | number): string {
+  const raw = String(input).trim().replace(/[\s_]/g, '');
+  const commas = (raw.match(/,/g) ?? []).length;
+  const points = (raw.match(/\./g) ?? []).length;
+  if (commas + points > 1) {
+    throw new TypeError(`Ambiguous exchange rate: ${JSON.stringify(input)}`);
+  }
+  return commas === 1 ? raw.replace(',', '.') : raw;
+}
+
 export function parseRate(input: string | number): RateMicros {
-  const raw = String(input)
-    .trim()
-    .replace(/[\s,_]/g, '');
+  const raw = normaliseRateText(input);
   const match = /^(\d*)(?:\.(\d*))?$/.exec(raw);
-  if (!match) throw new TypeError(`Not a valid exchange rate: ${JSON.stringify(input)}`);
+  if (!match || raw === '' || raw === '.') {
+    throw new TypeError(`Not a valid exchange rate: ${JSON.stringify(input)}`);
+  }
 
   const [, whole = '', fraction = ''] = match;
   const padded = fraction.padEnd(7, '0');
@@ -33,6 +48,27 @@ export function parseRate(input: string | number): RateMicros {
     throw new RangeError(`Exchange rate out of range: ${input}`);
   }
   return micros;
+}
+
+export type RateReading =
+  | { ok: true; micros: RateMicros }
+  | { ok: false; empty: boolean; message: string };
+
+/** `parseRate` for a form: a field-level message instead of an exception. */
+export function readRateInput(input: string): RateReading {
+  if (input.trim() === '') return { ok: false, empty: true, message: 'Enter the rate.' };
+  try {
+    return { ok: true, micros: parseRate(input) };
+  } catch (error) {
+    if (error instanceof TypeError && error.message.startsWith('Ambiguous')) {
+      return {
+        ok: false,
+        empty: false,
+        message: 'Use one decimal separator, for example 38.50 or 38,50.',
+      };
+    }
+    return { ok: false, empty: false, message: 'Enter a rate like 38.50 (SRD per USD).' };
+  }
 }
 
 export function formatRate(micros: RateMicros, digits = 4): string {

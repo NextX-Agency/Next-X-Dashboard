@@ -16,6 +16,7 @@ import { getReorderRecommendations } from '../queries/reorder';
 import { logActivity, nextDocumentNumber } from '../services/posting';
 import { rateForRecord } from '../services/rates';
 import { persistReorderSnapshot, recordReorderFailure } from '../services/reorder';
+import { assertToolEnabled } from '../services/tool-guard';
 import { ActionError, writeAction } from './client';
 
 const refreshSchema = z.object({
@@ -42,6 +43,7 @@ export const refreshReorderRecommendations = writeAction
   .metadata({ action: 'refreshed', entity: 'reorder recommendations' })
   .inputSchema(refreshSchema)
   .action(async ({ parsedInput, ctx }) => {
+    await assertToolEnabled('reorder');
     const runDate = startOfReorderWeek(
       parsedInput.runDate ? new Date(parsedInput.runDate) : new Date(),
     );
@@ -86,6 +88,7 @@ export const createDraftPurchaseOrders = writeAction
   .metadata({ action: 'created', entity: 'draft purchase orders' })
   .inputSchema(createPoSchema)
   .action(async ({ parsedInput, ctx }) => {
+    await assertToolEnabled('reorder');
     const variantIds = parsedInput.items.map((item) => item.variantId);
     if (new Set(variantIds).size !== variantIds.length) {
       throw new ActionError('Choose each product variant only once.');

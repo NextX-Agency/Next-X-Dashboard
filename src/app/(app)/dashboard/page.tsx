@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { connection } from 'next/server';
@@ -22,9 +22,11 @@ import { PosTodayCard } from '@/components/pos/today-card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Surface, SurfaceHeader } from '@/components/ui/surface';
+import { primaryAction, setupValues, visibleShortcuts } from '@/lib/business-setup';
 import { formatDate } from '@/lib/format';
 import { formatRate } from '@/lib/fx';
 import { isPeriodPreset, type PeriodPreset } from '@/lib/report-period';
+import { getBusinessSetup } from '@/server/queries/business-setup';
 import {
   getCashFlow,
   getImportPipeline,
@@ -60,6 +62,9 @@ type SearchParams = Promise<{ period?: string }>;
 export default async function OverviewPage({ searchParams }: { searchParams: SearchParams }) {
   // Every figure here is measured against "now" (periods, ageing, last movement), which is request-time data.
   await connection();
+  const setup = setupValues(await getBusinessSetup());
+  const shortcuts = visibleShortcuts(setup);
+  const main = primaryAction(setup);
   return (
     <>
       <PageHeader
@@ -71,16 +76,19 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
           </Suspense>
         }
         action={
-          <Button asChild variant="secondary">
-            <Link href="/purchase-orders/new">New purchase order</Link>
-          </Button>
+          main ? (
+            <Button asChild variant="secondary">
+              <Link href={main.href as Route}>{main.title}</Link>
+            </Button>
+          ) : null
         }
       />
 
-      {/* On a phone the order is: what needs attention, the position, then the quick jobs. */}
+      {/* On a phone the order is: what needs attention, the position, then the quick jobs. A
+          business that has chosen its shortcuts in Business setup gets them first instead. */}
       <div className="flex flex-col gap-3 md:gap-4">
-        <div className="max-md:-order-1">
-          <QuickActions />
+        <div className={setup.preset ? 'max-md:-order-4' : 'max-md:-order-1'}>
+          <QuickActions shortcuts={shortcuts} />
         </div>
 
         <div className="max-md:-order-2">

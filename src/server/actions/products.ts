@@ -19,7 +19,7 @@ import {
   syncLegacyUsdPrices,
 } from '../services/catalog-rules';
 import { logActivity } from '../services/posting';
-import { postManualAdjustment } from '../services/stock-adjust';
+import { postManualAdjustment, resolveAdjustmentLocation } from '../services/stock-adjust';
 import { ActionError, ownerAction, writeAction } from './client';
 
 /**
@@ -440,10 +440,13 @@ export const adjustStock = writeAction
         }),
       reason: z.string().trim().min(3, 'Say what happened').max(500),
       kind: z.enum(['adjustment', 'write_off', 'return']),
+      /** Where the change happened. Required whenever more than one location is active. */
+      locationId: uuid.nullable().optional(),
     }),
   )
   .action(async ({ parsedInput: input, ctx }) => {
     const result = await db.transaction(async (tx) => {
+      const location = await resolveAdjustmentLocation(tx, input.locationId);
       // The rules live in `postManualAdjustment` (locked on-hand figure, never negative, valued at
       // the weighted average), shared with the stock count so the two cannot drift apart.
       const posted = await postManualAdjustment(tx, {
@@ -452,8 +455,14 @@ export const adjustStock = writeAction
         kind: input.kind,
         reason: input.reason,
         memberId: ctx.member.id,
+        locationId: location?.id ?? null,
       });
-      return { sku: posted.sku, onHand: posted.onHandAfter };
+      return {
+        sku: posted.sku,
+        onHand: posted.onHandAfter,
+        locationName: posted.locationName,
+        atLocation: posted.atLocationAfter,
+      };
     });
     return result;
   });

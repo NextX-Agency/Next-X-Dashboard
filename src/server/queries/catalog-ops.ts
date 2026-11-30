@@ -65,21 +65,39 @@ export async function getProductViewCounts(): Promise<ProductViewCounts> {
   return { all: num(row?.all_count), views, attention: num(row?.attention) };
 }
 
-export type StockViewCounts = { all: number; views: Record<string, number> };
+export type StockViewCounts = {
+  all: number;
+  views: Record<string, number>;
+  /** Variants whose signed ledger figure is below zero (the owner's discrepancy view). */
+  discrepancies: number;
+};
 
 export async function getStockViewCounts(): Promise<StockViewCounts> {
-  if (!isDatabaseConfigured()) return { all: 0, views: {} };
+  if (!isDatabaseConfigured()) return { all: 0, views: {}, discrepancies: 0 };
+  // The same availability rule as the list's filters (`stockStatus`): on hand minus active holds,
+  // floored at zero, so a chip's count always equals the rows it opens.
   const [row] = await db.execute<Record<string, string | null>>(sql`
-    WITH threshold AS (SELECT COALESCE((SELECT low_stock_threshold FROM settings LIMIT 1), 0) AS value)
+    WITH threshold AS (SELECT COALESCE((SELECT low_stock_threshold FROM settings LIMIT 1), 0) AS value),
+    scoped AS (
+      SELECT s.on_hand, v.is_active, pr.status,
+             GREATEST(s.on_hand - COALESCE((
+               SELECT SUM(r.quantity) FROM inventory_reservations r
+                WHERE r.variant_id = s.variant_id AND r.status = 'active'
+                  AND (r.expires_at IS NULL OR r.expires_at > now())
+             ), 0), 0) AS available
+        FROM v_stock_levels s
+        JOIN product_variants v ON v.id = s.variant_id
+        JOIN products pr ON pr.id = s.product_id
+    )
     SELECT COUNT(*)::text AS all_count,
-           COUNT(*) FILTER (WHERE s.on_hand > 0 AND s.on_hand <= t.value)::text AS v_low,
-           COUNT(*) FILTER (WHERE s.on_hand = 0)::text AS v_out,
-           COUNT(*) FILTER (WHERE s.on_hand < 0)::text AS v_over
-      FROM v_stock_levels s CROSS JOIN threshold t
+           COUNT(*) FILTER (WHERE x.available > 0 AND x.available <= t.value)::text AS v_low,
+           COUNT(*) FILTER (WHERE x.available = 0 AND x.is_active AND x.status <> 'archived')::text AS v_out,
+           COUNT(*) FILTER (WHERE x.on_hand < 0)::text AS v_over
+      FROM scoped x CROSS JOIN threshold t
   `);
   const views: Record<string, number> = {};
   for (const view of STOCK_VIEWS) views[view.key] = num(row?.[`v_${view.key}`]);
-  return { all: num(row?.all_count), views };
+  return { all: num(row?.all_count), views, discrepancies: num(row?.v_over) };
 }
 
 export type AttentionRow = {

@@ -28,6 +28,7 @@ import { cn } from '@/lib/cn';
 import { bulkUpdateProducts } from '@/server/actions/catalog-bulk';
 import { duplicateProduct } from '@/server/actions/catalog-copy';
 import type { ProductVariantLite } from '@/server/queries/lists';
+import type { LocationOption } from '@/server/queries/pickers';
 
 /**
  * The quick actions of the product screen, in one row that stays under the top bar while you scroll
@@ -40,6 +41,7 @@ import type { ProductVariantLite } from '@/server/queries/lists';
 export function ProductActionsBar({
   product,
   variants,
+  locations,
 }: {
   product: {
     id: string;
@@ -49,6 +51,8 @@ export function ProductActionsBar({
     catalogPublished: boolean;
   };
   variants: ProductVariantLite[];
+  /** Every active stock location, for the Adjust stock sheet. */
+  locations: LocationOption[];
 }) {
   const router = useRouter();
   const { role } = useMember();
@@ -225,7 +229,9 @@ export function ProductActionsBar({
             name: variant.name,
             sku: variant.sku,
             onHand: variant.onHand,
+            locations: variant.locations,
           }))}
+          locations={locations}
         />
       ) : null}
 

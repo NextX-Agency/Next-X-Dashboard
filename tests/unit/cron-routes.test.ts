@@ -11,6 +11,8 @@ vi.mock('@/server/services/reorder', () => ({
   recordReorderFailure: vi.fn(),
 }));
 vi.mock('@/server/services/recurring-expenses', () => ({ runDueRecurringExpenses }));
+const isToolTurnedOff = vi.fn(async () => false);
+vi.mock('@/server/services/tool-guard', () => ({ isToolTurnedOff }));
 
 const reorder = await import('@/app/api/cron/reorder/route');
 const recurring = await import('@/app/api/cron/recurring-expenses/route');
@@ -31,6 +33,17 @@ describe.each([
     vi.stubEnv('NEXTLY_DATABASE_MODE', 'self-hosted');
     getReorderRecommendations.mockReset();
     runDueRecurringExpenses.mockReset();
+    isToolTurnedOff.mockReset();
+    isToolTurnedOff.mockResolvedValue(false);
+  });
+
+  it('creates no work when the tool is turned off in Business setup', async () => {
+    isToolTurnedOff.mockResolvedValue(true);
+    const response = await route.GET(request(path, { authorization: `Bearer ${SECRET}` }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, skipped: expect.any(String) });
+    expect(getReorderRecommendations).not.toHaveBeenCalled();
+    expect(runDueRecurringExpenses).not.toHaveBeenCalled();
   });
   afterEach(() => vi.unstubAllEnvs());
 

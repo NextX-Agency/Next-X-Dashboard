@@ -36,6 +36,7 @@ import type { ProductVariantLite } from '@/server/queries/lists';
 import {
   listBrandOptions,
   listCategoryOptions,
+  listLocationOptions,
   listSupplierOptions,
 } from '@/server/queries/pickers';
 import { getProductOverview, listProductMovements } from '@/server/queries/product-overview';
@@ -122,6 +123,7 @@ async function Loader({
     collectionOptions,
     overview,
     movements,
+    stockLocations,
   ] = await Promise.all([
     listProductRelationships(id),
     listProductRelationshipOptions(id),
@@ -142,6 +144,7 @@ async function Loader({
       to: first(raw.mto),
       page: Number(first(raw.mpage)) || 1,
     }),
+    listLocationOptions(),
   ]);
 
   // The warranty months comes from the product itself, so this has to wait
@@ -205,6 +208,7 @@ async function Loader({
             catalogPublished: product.catalogPublished,
           }}
           variants={liteVariants}
+          locations={stockLocations}
         />
 
         <div className="grid gap-4 md:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">

@@ -38,11 +38,12 @@ import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Surface } from '@/components/ui/surface';
 import { Table, TableWrap, TBody, TD, TH, THead, THSort, TR } from '@/components/ui/table';
-import { STOCK_VIEWS } from '@/lib/catalog-views';
+import { STOCK_DISCREPANCY_VIEW, STOCK_VIEWS } from '@/lib/catalog-views';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { parseListParams, type RawSearchParams, stockQuerySchema } from '@/lib/list-params';
 import { formatMoney } from '@/lib/money';
+import { STOCK_STATUS_LABEL, type StockStatus, stockStatus } from '@/lib/stock-rules';
 import { getStockViewCounts, listPriceListChoices } from '@/server/queries/catalog-ops';
 import { listStock, type ProductVariantLite, type StockLevelRow } from '@/server/queries/lists';
 import { listCategoryOptions, listLocationOptions } from '@/server/queries/pickers';
@@ -54,11 +55,12 @@ export const instant = false;
 
 export const metadata: Metadata = { title: 'Inventory' };
 
+// The three everyday states (see `stockStatus`). The signed below-zero figure is the owner's
+// discrepancy view, reached from its own link and from old `?state=over` links.
 const STATE_OPTIONS = [
-  { value: 'in', label: 'In stock' },
-  { value: 'low', label: 'Low stock' },
-  { value: 'out', label: 'Out of stock' },
-  { value: 'over', label: 'Below zero' },
+  { value: 'in', label: STOCK_STATUS_LABEL.available },
+  { value: 'low', label: STOCK_STATUS_LABEL.low },
+  { value: 'out', label: STOCK_STATUS_LABEL.out },
 ];
 
 const SORT_OPTIONS = [
@@ -85,11 +87,17 @@ export default function InventoryPage({
         action={
           <>
             <ExportCsvLink entity="inventory" searchParams={searchParams} />
-            <Button asChild variant="primary">
-              <Link href={'/inventory/count' as Route}>
-                <ClipboardCheck aria-hidden="true" /> Count stock
-              </Link>
-            </Button>
+            <Suspense
+              fallback={
+                <Button asChild variant="primary">
+                  <Link href={'/inventory/count' as Route}>
+                    <ClipboardCheck aria-hidden="true" /> Count stock
+                  </Link>
+                </Button>
+              }
+            >
+              <CountStockLink searchParams={searchParams} />
+            </Suspense>
           </>
         }
       />
@@ -108,17 +116,52 @@ export default function InventoryPage({
   );
 }
 
+/** "Count stock" opens at the location Inventory is filtered to, so the count lands there. */
+async function CountStockLink({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
+  const raw = await searchParams;
+  const location = typeof raw.location === 'string' ? raw.location : null;
+  const href = location
+    ? `/inventory/count?location=${encodeURIComponent(location)}`
+    : '/inventory/count';
+  return (
+    <Button asChild variant="primary">
+      <Link href={href as Route}>
+        <ClipboardCheck aria-hidden="true" /> Count stock
+      </Link>
+    </Button>
+  );
+}
+
 async function StockViews() {
   const counts = await getStockViewCounts();
   return (
-    <SavedViews
-      storageKey="nx:views:inventory"
-      basePath="/inventory"
-      builtIn={STOCK_VIEWS}
-      counts={counts.views}
-      allCount={counts.all}
-    />
+    <>
+      <SavedViews
+        storageKey="nx:views:inventory"
+        basePath="/inventory"
+        builtIn={STOCK_VIEWS}
+        counts={counts.views}
+        allCount={counts.all}
+      />
+      {counts.discrepancies > 0 ? (
+        <p className="border-line-subtle border-b px-4 py-2 text-[12px] text-ink-3">
+          <Link
+            href={'/inventory?state=over' as Route}
+            className="text-ink underline-offset-2 hover:underline"
+          >
+            {counts.discrepancies} {STOCK_DISCREPANCY_VIEW.label.toLowerCase()}
+          </Link>{' '}
+          to review: {STOCK_DISCREPANCY_VIEW.hint.toLowerCase()}.
+        </p>
+      ) : null}
+    </>
   );
+}
+
+function StatusBadge({ status }: { status: StockStatus }) {
+  if (status === 'out') return <Badge tone="negative">Out</Badge>;
+  if (status === 'low') return <Badge tone="warning">Low</Badge>;
+  return null;
 }
 
 async function StockToolbar() {
@@ -194,6 +237,15 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
   // the "running low" alert on the Overview can never disagree.
   const lowStockAt = settings?.lowStockThreshold ?? 5;
 
+  const discrepancyNote =
+    query.state === 'over' ? (
+      <p className="border-line-subtle border-b bg-warning-muted/40 px-4 py-2 text-[13px] text-ink-2">
+        {STOCK_DISCREPANCY_VIEW.label}: these variants have sold more than was ever received, so
+        the ledger figure is below zero. Staff see them as out of stock. Count the shelf, or
+        record the missing receipt, to correct them.
+      </p>
+    ) : null;
+
   if (result.total === 0 && !hasFilters) {
     return (
       <EmptyState
@@ -211,16 +263,19 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
 
   if (result.rows.length === 0) {
     return (
-      <EmptyState
-        Icon={Boxes}
-        title="No stock matches these filters"
-        description="Try a different product, variant or SKU, or clear the filters."
-        action={
-          <Button asChild variant="secondary" size="sm">
-            <Link href="/inventory">Clear filters</Link>
-          </Button>
-        }
-      />
+      <>
+        {discrepancyNote}
+        <EmptyState
+          Icon={Boxes}
+          title="No stock matches these filters"
+          description="Try a different product, variant or SKU, or clear the filters."
+          action={
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/inventory">Clear filters</Link>
+            </Button>
+          }
+        />
+      </>
     );
   }
 
@@ -234,6 +289,7 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
 
   return (
     <SelectionProvider items={selectableItems(result.rows)}>
+      {discrepancyNote}
       <div className="flex items-center justify-between gap-3 border-line-subtle border-b px-4 py-2 lg:hidden">
         <p className="text-[12px] text-ink-3">
           {result.total} {result.total === 1 ? 'variant' : 'variants'}
@@ -308,8 +364,7 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
             </THead>
             <TBody>
               {result.rows.map((row) => {
-                const low = row.onHand > 0 && row.onHand <= lowStockAt;
-                const negative = row.onHand < 0;
+                const status = stockStatus(row.available, lowStockAt);
                 const lite = liteOf(row);
                 return (
                   <TR key={row.variantId}>
@@ -367,17 +422,12 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                     </TD>
                     <TD numeric>
                       <span className="inline-flex items-center justify-end gap-1.5">
-                        {negative ? (
-                          <Badge tone="negative">Below zero</Badge>
-                        ) : low ? (
-                          <Badge tone="warning">Low</Badge>
-                        ) : row.onHand === 0 ? (
-                          <Badge tone="negative">Out</Badge>
-                        ) : null}
+                        <StatusBadge status={status} />
                         <InlineStock
                           productName={`${row.productName} · ${row.variantName}`}
                           variants={[lite]}
                           locations={locations}
+                          initialLocationId={query.location ?? null}
                         />
                       </span>
                     </TD>
@@ -415,6 +465,9 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                         variantId={row.variantId}
                         label={`${row.productName} · ${row.variantName}`}
                         onHand={row.onHand}
+                        locations={locations}
+                        held={row.locations}
+                        initialLocationId={query.location ?? null}
                       />
                     </TD>
                   </TR>
@@ -452,8 +505,7 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
 
       <MobileList>
         {result.rows.map((row) => {
-          const low = row.onHand > 0 && row.onHand <= lowStockAt;
-          const negative = row.onHand < 0;
+          const status = stockStatus(row.available, lowStockAt);
           const lite = liteOf(row);
           const label = `${row.productName} · ${row.variantName}`;
           return (
@@ -480,13 +532,7 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                         {row.sku}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-1">
-                        {negative ? (
-                          <Badge tone="negative">Below zero</Badge>
-                        ) : low ? (
-                          <Badge tone="warning">Low</Badge>
-                        ) : row.onHand === 0 ? (
-                          <Badge tone="negative">Out</Badge>
-                        ) : null}
+                        <StatusBadge status={status} />
                         {row.inbound > 0 ? (
                           <Badge tone="accent">{row.inbound} on the way</Badge>
                         ) : null}
@@ -502,6 +548,7 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                       productName={label}
                       variants={[lite]}
                       locations={locations}
+                      initialLocationId={query.location ?? null}
                       className="justify-start"
                     />
                   </span>
@@ -530,6 +577,9 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                     variantId={row.variantId}
                     label={label}
                     onHand={row.onHand}
+                    locations={locations}
+                    held={row.locations}
+                    initialLocationId={query.location ?? null}
                   />
                 </span>
               </MobileRowActions>

@@ -14,6 +14,7 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { useShowsHref } from '@/components/providers/setup-provider';
 import { cn } from '@/lib/cn';
 import { isActivePath } from '@/lib/navigation';
 import { Sidebar } from './sidebar';
@@ -136,14 +137,20 @@ const TABS = [
 export function TabBar() {
   const pathname = usePathname();
   const { open, setOpen } = useMobileNav();
+  const shows = useShowsHref();
+  // A tool hidden in Business setup gives its tab back.
+  const tabs = TABS.filter((tab) => shows(tab.href));
 
   return (
     <nav
       aria-label="Quick links"
       className="app-tabbar fixed inset-x-0 bottom-0 z-30 border-line border-t bg-raised pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >
-      <ul className="grid h-[3.25rem] grid-cols-5">
-        {TABS.map(({ href, label, Icon, ...rest }) => {
+      <ul
+        className="grid h-[3.25rem]"
+        style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}
+      >
+        {tabs.map(({ href, label, Icon, ...rest }) => {
           const primary = 'primary' in rest;
           const exact = 'exact' in rest;
           const active = exact

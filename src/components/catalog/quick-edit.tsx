@@ -19,6 +19,7 @@ import { setVariantPrices } from '@/server/actions/catalog-bulk';
 import { submitStockCount } from '@/server/actions/stock-count';
 import type { ProductVariantLite } from '@/server/queries/lists';
 import type { LocationOption } from '@/server/queries/pickers';
+import { initialStockLocation } from './location-choice';
 
 /**
  * Edit a price or a stock count right from the list row.
@@ -249,12 +250,15 @@ export function InlineStock({
   productName,
   variants,
   locations,
+  initialLocationId,
   className,
 }: {
   productName: string;
   variants: ProductVariantLite[];
   /** Active locations. With more than one, the count is made at the chosen location. */
   locations: LocationOption[];
+  /** The location the list is filtered to; otherwise the person chooses. */
+  initialLocationId?: string | null;
   className?: string;
 }) {
   const canEdit = useMember().role !== 'viewer';
@@ -267,14 +271,10 @@ export function InlineStock({
   const [shift, setShift] = useState(0);
 
   const total = variants.reduce((sum, variant) => sum + variant.onHand, 0) + shift;
-  const holdsMost = (variant: ProductVariantLite) =>
-    [...variant.locations].sort((a, b) => b.onHand - a.onHand)[0]?.id ?? null;
-
-  const place =
-    locationId ??
-    (locations.length > 0
-      ? (variants.map(holdsMost).find((id) => id !== null) ?? locations[0]?.id ?? null)
-      : null);
+  // Never a guess: the filtered location, the only location, or the person's choice. Defaulting to
+  // the place that held the most once sent a count to Alkmaar from a list filtered to Blauwgrond.
+  const place = locationId ?? initialStockLocation(locations, initialLocationId);
+  const needsLocation = locations.length > 1 && place === null;
   const expectedAt = (variant: ProductVariantLite) =>
     place === null
       ? variant.onHand
@@ -354,7 +354,7 @@ export function InlineStock({
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          <SubmitButton form={formId} pending={isPending} disabled={isPending}>
+          <SubmitButton form={formId} pending={isPending} disabled={isPending || needsLocation}>
             {changes.length === 0 ? 'Save count' : `Save count (${changes.length})`}
           </SubmitButton>
         </>
@@ -364,6 +364,10 @@ export function InlineStock({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault();
+          if (needsLocation) {
+            setError('Choose the location you are counting at.');
+            return;
+          }
           if (invalid) {
             setError('Enter a whole number of units, zero or more, for every line.');
             return;
@@ -392,6 +396,11 @@ export function InlineStock({
         }}
         className="space-y-3"
       >
+        {locations.length === 1 ? (
+          <p className="text-[12px] text-ink-3">
+            Counting at <span className="text-ink">{locations[0]?.name}</span>
+          </p>
+        ) : null}
         {locations.length > 1 ? (
           <div>
             <label htmlFor={`${formId}-place`} className="mb-1 block text-[12px] text-ink-3">
@@ -400,11 +409,15 @@ export function InlineStock({
             <Select
               id={`${formId}-place`}
               value={place ?? ''}
+              aria-invalid={needsLocation ? true : undefined}
               onChange={(event) => {
                 setLocationId(event.target.value);
                 setDraft({});
               }}
             >
+              <option value="" disabled>
+                Choose a location
+              </option>
               {locations.map((location) => (
                 <option key={location.id} value={location.id}>
                   {location.name}
@@ -413,7 +426,10 @@ export function InlineStock({
             </Select>
           </div>
         ) : null}
-        {rows.map((row) => (
+        {needsLocation ? (
+          <p className="text-[12px] text-ink-3">Choose a location to see what its books say.</p>
+        ) : null}
+        {(needsLocation ? [] : rows).map((row) => (
           <div key={row.variant.id}>
             <label
               htmlFor={`${formId}-${row.variant.id}`}

@@ -6,6 +6,7 @@ import { startOfReorderWeek } from '@/lib/reorder';
 import { db } from '@/server/db/client';
 import { getReorderRecommendations } from '@/server/queries/reorder';
 import { persistReorderSnapshot, recordReorderFailure } from '@/server/services/reorder';
+import { isToolTurnedOff } from '@/server/services/tool-guard';
 
 function matchesSecret(request: Request, expected: string): boolean {
   const authorization = request.headers.get('authorization') ?? '';
@@ -46,6 +47,13 @@ export async function GET(request: Request) {
 
   const runDate = startOfReorderWeek();
   try {
+    // Turned off in Business setup: the job creates no new work, and says so.
+    if (await isToolTurnedOff('reorder')) {
+      return withRequestId(
+        NextResponse.json({ ok: true, skipped: 'turned off in Business setup' }),
+        requestId,
+      );
+    }
     const recommendations = await getReorderRecommendations();
     const result = await db.transaction((tx) =>
       persistReorderSnapshot(tx, {

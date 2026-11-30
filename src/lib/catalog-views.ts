@@ -55,13 +55,18 @@ export const STOCK_VIEWS: BuiltInView[] = [
   {
     key: 'out',
     label: 'Out of stock',
-    hint: 'Variants with none left',
+    hint: 'Sellable variants with none free to sell',
     params: { state: 'out' },
   },
-  {
-    key: 'over',
-    label: 'Below zero',
-    hint: 'Variants sold beyond what was received',
-    params: { state: 'over' },
-  },
 ];
+
+/**
+ * The owner's discrepancy view, kept out of the everyday chips (audit 2026-11-30, #2): variants whose
+ * signed ledger figure is below zero. Old `?state=over` links still open it.
+ */
+export const STOCK_DISCREPANCY_VIEW: BuiltInView = {
+  key: 'over',
+  label: 'Stock discrepancies',
+  hint: 'Sold beyond what was received; recount to correct',
+  params: { state: 'over' },
+};

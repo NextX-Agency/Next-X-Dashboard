@@ -279,6 +279,14 @@ export const NAVIGATION: NavGroup[] = [
 
 export const ALL_NAV_ITEMS: NavItem[] = NAVIGATION.flatMap((group) => group.items);
 
+/** Every tool, including the ones hidden from menus in Business setup. */
+export const ALL_TOOLS_ITEM: NavItem = {
+  href: '/tools' as Route,
+  label: 'All tools',
+  Icon: LayoutDashboard,
+  keywords: ['hidden', 'tools', 'menu', 'business setup', 'everything'],
+};
+
 /** Longest-prefix match, so /items/abc keeps Products lit without / matching everything. */
 export function isActivePath(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';

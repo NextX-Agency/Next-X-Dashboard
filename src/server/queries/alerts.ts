@@ -265,7 +265,7 @@ export async function getAlerts(): Promise<Alert[]> {
       title: `${negativeStock} ${plural(negativeStock, 'product is', 'products are')} below zero stock`,
       detail:
         'More units were sold than were ever received. Either a receipt is missing or a sale was recorded twice.',
-      href: '/inventory',
+      href: '/inventory?state=over',
     });
   }
 

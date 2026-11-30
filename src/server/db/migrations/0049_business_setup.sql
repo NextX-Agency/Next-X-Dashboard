@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "business_setup" jsonb DEFAULT '{}'::jsonb NOT NULL;

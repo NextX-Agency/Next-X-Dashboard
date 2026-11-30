@@ -1,13 +1,13 @@
 'use server';
 
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { uuid } from '@/lib/schemas';
 import { MAX_COUNTED } from '@/lib/stock-count';
 import { db } from '../db/client';
-import { locations, productVariants } from '../db/schema';
+import { productVariants } from '../db/schema';
 import { lockVariant } from '../services/posting';
-import { postManualAdjustment } from '../services/stock-adjust';
+import { postManualAdjustment, resolveAdjustmentLocation } from '../services/stock-adjust';
 import { ActionError, writeAction } from './client';
 
 /**
@@ -91,16 +91,10 @@ export const submitStockCount = writeAction
     }
 
     return db.transaction(async (tx) => {
-      let locationName: string | null = null;
-      if (input.locationId) {
-        const [location] = await tx
-          .select({ name: locations.name, active: locations.active })
-          .from(locations)
-          .where(eq(locations.id, input.locationId))
-          .limit(1);
-        if (!location) throw new ActionError('That location no longer exists.');
-        locationName = location.name;
-      }
+      // Always a named, active place when more than one is active (see `resolveAdjustmentLocation`).
+      const location = await resolveAdjustmentLocation(tx, input.locationId);
+      const locationId = location?.id ?? null;
+      const locationName = location?.name ?? null;
 
       const known = await tx
         .select({ id: productVariants.id, sku: productVariants.sku })
@@ -137,7 +131,7 @@ export const submitStockCount = writeAction
           continue;
         }
 
-        const actual = await figureAt(tx, line.variantId, input.locationId);
+        const actual = await figureAt(tx, line.variantId, locationId);
         const delta = line.counted - actual;
         const drifted = actual !== line.expected;
         if (delta === 0) {
@@ -163,7 +157,7 @@ export const submitStockCount = writeAction
               kind: 'adjustment',
               reason,
               memberId: ctx.member.id,
-              locationId: input.locationId,
+              locationId,
               logAction: `counted stock: ${actual} to ${line.counted}`,
               nameSku: true,
             });

@@ -12,7 +12,11 @@ export const instant = false;
 
 export const metadata: Metadata = { title: 'Count stock' };
 
-export default function StockCountPage() {
+export default function StockCountPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <>
       <PageHeader
@@ -26,19 +30,27 @@ export default function StockCountPage() {
       />
       <div className="mx-auto w-full max-w-[720px]">
         <Suspense fallback={<CountSkeleton />}>
-          <Loader />
+          <Loader searchParams={searchParams} />
         </Suspense>
       </div>
     </>
   );
 }
 
-async function Loader() {
-  const [locations, suppliers] = await Promise.all([
+async function Loader({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [locations, suppliers, params] = await Promise.all([
     listLocationOptions(),
     listSupplierOptions(),
+    searchParams,
   ]);
-  return <StockCount locations={locations} suppliers={suppliers} />;
+  const requested = typeof params.location === 'string' ? params.location : null;
+  return (
+    <StockCount locations={locations} suppliers={suppliers} initialLocationId={requested} />
+  );
 }
 
 function CountSkeleton() {

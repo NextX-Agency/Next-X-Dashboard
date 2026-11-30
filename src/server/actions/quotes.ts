@@ -23,6 +23,7 @@ import {
 } from '../db/schema';
 import { logActivity, nextDocumentNumber, type Tx } from '../services/posting';
 import { rateForRecord } from '../services/rates';
+import { assertToolEnabled, isToolTurnedOff } from '../services/tool-guard';
 import { ActionError, publicAction, writeAction } from './client';
 
 async function lockQuoteRequest(tx: Tx, id: string) {
@@ -45,6 +46,7 @@ export const createQuoteFromRequest = writeAction
   .metadata({ action: 'created', entity: 'quote' })
   .inputSchema(quoteCreateSchema)
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('quotes');
     const result = await db.transaction(async (tx) => {
       const request = await lockQuoteRequest(tx, input.requestId);
       if (!request) throw new ActionError('That request no longer exists.');
@@ -161,6 +163,12 @@ export const createQuoteRequest = publicAction
   .metadata({ action: 'created', entity: 'quote_request' })
   .inputSchema(quoteRequestSchema)
   .action(async ({ parsedInput: input }) => {
+    // A shop visitor sees plain words, not the dashboard's setup vocabulary.
+    if (await isToolTurnedOff('quotes')) {
+      throw new ActionError(
+        'The shop is not taking requests through this form right now. Please contact us on WhatsApp instead.',
+      );
+    }
     if (input.productId) {
       const [variant] = await db
         .select({ id: productVariants.id })
@@ -301,6 +309,7 @@ export const convertQuoteRequestToSale = writeAction
   .metadata({ action: 'converted', entity: 'quote_request' })
   .inputSchema(convertQuoteRequestSchema)
   .action(async ({ parsedInput: input, ctx }) => {
+    await assertToolEnabled('quotes');
     const result = await db.transaction(async (tx) => {
       const request = await lockQuoteRequest(tx, input.id);
 
