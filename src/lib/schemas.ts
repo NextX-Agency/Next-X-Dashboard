@@ -205,7 +205,8 @@ export const priceListItemSchema = z.object({
 export const variantSchema = z.object({
   id: uuid.optional(),
   name: shortText,
-  sku: z.string().trim().min(1, 'Required').max(64),
+  /** Blank: generated on the server when Business setup allows it, kept as is for an existing variant. */
+  sku: z.string().trim().max(64).default(''),
   listPriceCents: moneyInput,
   referenceCostCents: moneyInput,
   weightGrams: z.coerce.number().int().min(0).max(10_000_000).default(0),
@@ -244,19 +245,20 @@ export const buyerRequirementsSchema = z.object({
 
 export const productSchema = z
   .object({
+    /** Blank: made from the name on the server (see `resolveProductHandles`). */
     code: z
       .string()
       .trim()
-      .min(1, 'Required')
       .max(64)
-      .regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/, 'Letters, numbers and hyphens only'),
+      .regex(/^(?:[A-Za-z0-9][A-Za-z0-9-]*)?$/, 'Letters, numbers and hyphens only')
+      .default(''),
     name: shortText,
     slug: z
       .string()
       .trim()
-      .min(1, 'Required')
       .max(120)
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Lowercase words separated by hyphens'),
+      .regex(/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/, 'Lowercase words separated by hyphens')
+      .default(''),
     categoryId: optionalUuid,
     supplierId: optionalUuid,
     brandId: optionalUuid,
@@ -425,7 +427,8 @@ export const bundleComponentSchema = z.object({
 
 export const bundleSchema = z
   .object({
-    sku: z.string().trim().min(1, 'Required').max(64),
+    /** Blank: generated on the server when Business setup allows it, kept as is for an existing variant. */
+    sku: z.string().trim().max(64).default(''),
     name: shortText,
     description: optionalText,
     slug: z

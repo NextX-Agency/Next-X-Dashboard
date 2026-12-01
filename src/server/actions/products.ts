@@ -13,12 +13,14 @@ import {
   quoteRequests,
   saleItems,
 } from '../db/schema';
+import { getBusinessSetup } from '../queries/business-setup';
 import {
   type ProductStatus,
   publishabilityProblem,
   syncLegacyUsdPrices,
 } from '../services/catalog-rules';
 import { logActivity } from '../services/posting';
+import { resolveProductHandles, resolveVariantSkus } from '../services/product-identity';
 import { postManualAdjustment, resolveAdjustmentLocation } from '../services/stock-adjust';
 import { ActionError, ownerAction, writeAction } from './client';
 
@@ -94,8 +96,16 @@ async function assertCatalogPublishable(
 export const createProduct = writeAction
   .metadata({ action: 'created', entity: 'product' })
   .inputSchema(productSchema)
-  .action(async ({ parsedInput: input, ctx }) => {
+  .action(async ({ parsedInput: raw, ctx }) => {
+    const { catalog } = await getBusinessSetup();
     const result = await db.transaction(async (tx) => {
+      const handles = await resolveProductHandles(tx, raw);
+      const variants = await resolveVariantSkus(tx, {
+        code: handles.code,
+        variants: raw.variants,
+        skuRequired: catalog.skuRequired,
+      });
+      const input = { ...raw, ...handles, variants };
       const [product] = await tx
         .insert(products)
         .values({
@@ -191,15 +201,30 @@ export const createProduct = writeAction
 export const updateProduct = writeAction
   .metadata({ action: 'updated', entity: 'product' })
   .inputSchema(productSchema.extend({ id: uuid }))
-  .action(async ({ parsedInput: input, ctx }) => {
+  .action(async ({ parsedInput: raw, ctx }) => {
+    const { catalog } = await getBusinessSetup();
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx
         .select()
         .from(products)
-        .where(eq(products.id, input.id))
+        .where(eq(products.id, raw.id))
         .limit(1);
 
       if (!existing) throw new ActionError('That product no longer exists.');
+      // A blank code or slug on edit keeps the stored one; blank SKUs keep theirs (see the service).
+      const handles = await resolveProductHandles(tx, {
+        name: raw.name,
+        code: raw.code || existing.code,
+        slug: raw.slug || existing.slug,
+        productId: raw.id,
+      });
+      const variants = await resolveVariantSkus(tx, {
+        code: handles.code,
+        variants: raw.variants,
+        skuRequired: catalog.skuRequired,
+        productId: raw.id,
+      });
+      const input = { ...raw, ...handles, variants };
 
       await tx
         .update(products)

@@ -28,6 +28,7 @@ export function SetupProvider({
 const FALLBACK: BusinessSetupValues = {
   preset: null,
   tools: {},
+  catalog: { skuRequired: true, quickEntry: false },
   primaryAction: 'new-purchase-order',
   shortcuts: [],
 };

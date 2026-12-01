@@ -211,6 +211,59 @@ export function BusinessSetupEditor(props: SetupEditorProps) {
 
       <Surface>
         <SurfaceHeader
+          title="Product entry"
+          hint="How Add product asks for details. Records keep every field either way."
+        />
+        <div className="space-y-2 p-4 text-[13px] text-ink-2">
+          <label className="flex min-h-11 items-start gap-2 sm:min-h-0">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-accent"
+              checked={draft.catalog.skuRequired}
+              disabled={disabled}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  preset: null,
+                  catalog: { ...current.catalog, skuRequired: event.target.checked },
+                }))
+              }
+            />
+            <span>
+              Staff must type a SKU for every option
+              <span className="block text-[12px] text-ink-4">
+                When off, a blank SKU is made from the product code and option, and never
+                changes afterwards.
+              </span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2 sm:min-h-0">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-accent"
+              checked={draft.catalog.quickEntry}
+              disabled={disabled}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  preset: null,
+                  catalog: { ...current.catalog, quickEntry: event.target.checked },
+                }))
+              }
+            />
+            <span>
+              Quick entry
+              <span className="block text-[12px] text-ink-4">
+                Name, category and sell price first. Code, supplier, cost, weight and shop copy
+                move under Advanced.
+              </span>
+            </span>
+          </label>
+        </div>
+      </Surface>
+
+      <Surface>
+        <SurfaceHeader
           title="Overview"
           hint="The main action and the shortcut tiles, in order."
         />

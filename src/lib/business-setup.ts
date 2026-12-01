@@ -244,10 +244,24 @@ export type PresetId = (typeof PRESET_IDS)[number];
 
 const toolsSchema = z.partialRecord(z.enum(TOOL_IDS), z.enum(TOOL_STATES));
 
+/**
+ * How products are entered (audit 2026-11-30, #6). Defaults keep the original form: every option
+ * needs a typed SKU and every field is in view.
+ */
+export const catalogSetupSchema = z.object({
+  /** When false, a blank SKU is generated on the server (and kept stable afterwards). */
+  skuRequired: z.boolean().default(true),
+  /** Name, category and sell price first; supplier, cost, weight and shop copy under Advanced. */
+  quickEntry: z.boolean().default(false),
+});
+export type CatalogSetup = z.infer<typeof catalogSetupSchema>;
+export const DEFAULT_CATALOG_SETUP: CatalogSetup = { skuRequired: true, quickEntry: false };
+
 export const businessSetupValuesSchema = z.object({
   /** The preset this setup started from, for the record only; the values below are what apply. */
   preset: z.enum(PRESET_IDS).nullable().default(null),
   tools: toolsSchema.default({}),
+  catalog: catalogSetupSchema.default(DEFAULT_CATALOG_SETUP),
   primaryAction: z.enum(SHORTCUT_IDS).default(DEFAULT_PRIMARY_ACTION),
   shortcuts: z
     .array(z.enum(SHORTCUT_IDS))
@@ -288,6 +302,7 @@ export function setupValues(setup: StoredBusinessSetup): BusinessSetupValues {
   return {
     preset: setup.preset,
     tools: setup.tools,
+    catalog: setup.catalog,
     primaryAction: setup.primaryAction,
     shortcuts: setup.shortcuts,
   };
@@ -338,10 +353,11 @@ export const PRESETS: Preset[] = [
     id: 'nextx-audio',
     label: 'NextX Audio',
     description:
-      'Counter and pickup first: Quick sale, orders, products and stock lead the Overview. Owner tools stay one click away.',
+      'Counter and pickup first: Quick sale, orders, products and stock lead the Overview. Products are added with a name, category and price; SKU is optional and weight sits under Advanced.',
     values: {
       preset: 'nextx-audio',
       tools: {},
+      catalog: { skuRequired: false, quickEntry: true },
       primaryAction: 'quick-sale',
       shortcuts: [
         'quick-sale',
@@ -357,9 +373,10 @@ export const PRESETS: Preset[] = [
     id: 'general-retail',
     label: 'General retail',
     description:
-      'A single-shop retailer: selling, products and stock first. Quote requests, commissions and owner equity are hidden from daily menus.',
+      'A single-shop retailer: selling, products and stock first, with a typed SKU on every option. Quote requests, commissions and owner equity are hidden from daily menus.',
     values: {
       preset: 'general-retail',
+      catalog: { skuRequired: true, quickEntry: false },
       tools: {
         quotes: 'hidden',
         commissions: 'hidden',
@@ -418,6 +435,21 @@ export function describeSetupChanges(
       label: 'Starting preset',
       from: before.preset ? presetById(before.preset).label : 'None',
       to: presetById(after.preset).label,
+    });
+  }
+  if (before.catalog.skuRequired !== after.catalog.skuRequired) {
+    changes.push({
+      label: 'SKU on new products',
+      from: before.catalog.skuRequired ? 'Typed by staff' : 'Made automatically when blank',
+      to: after.catalog.skuRequired ? 'Typed by staff' : 'Made automatically when blank',
+      note: 'Existing SKUs never change.',
+    });
+  }
+  if (before.catalog.quickEntry !== after.catalog.quickEntry) {
+    changes.push({
+      label: 'Add product form',
+      from: before.catalog.quickEntry ? 'Quick entry' : 'Every field in view',
+      to: after.catalog.quickEntry ? 'Quick entry' : 'Every field in view',
     });
   }
   if (before.primaryAction !== after.primaryAction) {

@@ -7,6 +7,7 @@ import { useAction } from 'next-safe-action/hooks';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useUnsavedGuard } from '@/components/forms/use-unsaved-guard';
+import { useBusinessSetup } from '@/components/providers/setup-provider';
 import { ActionBar } from '@/components/ui/action-bar';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -214,6 +215,10 @@ export function ProductForm({
 }) {
   const router = useRouter();
   const isEdit = Boolean(initial?.id);
+  // Business setup decides how much this form asks up front (audit 2026-11-30, #6).
+  const { catalog } = useBusinessSetup();
+  const quick = catalog.quickEntry;
+  const skuRequired = catalog.skuRequired;
 
   const [values, setValues] = useState<ProductFormValues>(() =>
     initial
@@ -229,7 +234,7 @@ export function ProductForm({
             })),
           })),
         }
-      : emptyProduct(),
+      : { ...emptyProduct(), status: catalog.quickEntry ? 'draft' : 'active' },
   );
   const [categoryList, setCategoryList] = useState(categories);
   const [supplierList, setSupplierList] = useState(suppliers);
@@ -340,7 +345,8 @@ export function ProductForm({
           ...(isEdit ? { id: initial?.id as string } : {}),
           code: values.code,
           name: values.name,
-          slug: values.slug || slugify(values.name),
+          // An untouched slug is left to the server, which makes one from the name and avoids clashes.
+          slug: slugTouched ? values.slug : '',
           categoryId: values.categoryId,
           supplierId: values.supplierId,
           brandId: values.brandId,
@@ -421,7 +427,7 @@ export function ProductForm({
                 id="name"
                 value={values.name}
                 required
-                placeholder="Wyze Cam Pan V3"
+                placeholder="KZ ZSN Pro 2"
                 onChange={(event) => {
                   const name = event.target.value;
                   setValues((current) => ({
@@ -433,88 +439,190 @@ export function ProductForm({
               />
             </Field>
 
-            <FieldRow>
-              <Field label="Code" htmlFor="code" hint="Internal handle" required>
-                <Input
-                  id="code"
-                  value={values.code}
-                  required
-                  placeholder="NX-WYZE-PANV3"
-                  className="tabular"
-                  onChange={(event) => set('code', event.target.value.toUpperCase())}
-                />
-              </Field>
-              <Field label="Slug" htmlFor="slug" hint="Public catalog URL" required>
-                <Input
-                  id="slug"
-                  value={values.slug}
-                  required
-                  placeholder="wyze-cam-pan-v3"
-                  className="tabular"
-                  onChange={(event) => {
-                    setSlugTouched(true);
-                    set('slug', slugify(event.target.value));
-                  }}
-                />
-              </Field>
-            </FieldRow>
-            <Field label="Brand" htmlFor="brand" hint="Actual manufacturer, not supplier">
-              <Combobox
-                id="brand"
-                options={brandList.map((brand) => ({ value: brand.id, label: brand.label }))}
-                value={values.brandId}
-                onChange={(value) => set('brandId', value)}
-                placeholder="No brand"
-                createLabel="Add brand"
-                onCreate={(name) =>
-                  createInlineBrand.execute({ name, slug: slugify(name), active: true })
-                }
-              />
-            </Field>
+            {quick ? (
+              <>
+                <Field label="Category" htmlFor="category">
+                  <Combobox
+                    id="category"
+                    options={categoryList.map((c) => ({ value: c.id, label: c.label }))}
+                    value={values.categoryId}
+                    onChange={(value) => set('categoryId', value)}
+                    placeholder="Uncategorised"
+                    createLabel="Add category"
+                    onCreate={(name) =>
+                      createInlineCategory.execute({ name, slug: slugify(name) })
+                    }
+                  />
+                </Field>
+                <details className="group rounded-control border border-line-subtle px-3 py-2">
+                  <summary className="cursor-pointer text-[13px] text-ink-2">
+                    Advanced: code, brand, supplier, source
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <FieldRow>
+                      <Field label="Code" htmlFor="code" hint="Made from the name if blank">
+                        <Input
+                          id="code"
+                          value={values.code}
+                          placeholder="KZ-ZSN-PRO-2"
+                          className="tabular"
+                          onChange={(event) => set('code', event.target.value.toUpperCase())}
+                        />
+                      </Field>
+                      <Field
+                        label="Slug"
+                        htmlFor="slug"
+                        hint="Shop address, made from the name"
+                      >
+                        <Input
+                          id="slug"
+                          value={values.slug}
+                          placeholder="kz-zsn-pro-2"
+                          className="tabular"
+                          onChange={(event) => {
+                            setSlugTouched(true);
+                            set('slug', slugify(event.target.value));
+                          }}
+                        />
+                      </Field>
+                    </FieldRow>
+                    <Field
+                      label="Brand"
+                      htmlFor="brand"
+                      hint="Actual manufacturer, not supplier"
+                    >
+                      <Combobox
+                        id="brand"
+                        options={brandList.map((brand) => ({
+                          value: brand.id,
+                          label: brand.label,
+                        }))}
+                        value={values.brandId}
+                        onChange={(value) => set('brandId', value)}
+                        placeholder="No brand"
+                        createLabel="Add brand"
+                        onCreate={(name) =>
+                          createInlineBrand.execute({ name, slug: slugify(name), active: true })
+                        }
+                      />
+                    </Field>
 
-            <FieldRow>
-              <Field label="Category" htmlFor="category">
-                <Combobox
-                  id="category"
-                  options={categoryList.map((c) => ({ value: c.id, label: c.label }))}
-                  value={values.categoryId}
-                  onChange={(value) => set('categoryId', value)}
-                  placeholder="Uncategorised"
-                  createLabel="Add category"
-                  onCreate={(name) =>
-                    createInlineCategory.execute({ name, slug: slugify(name) })
-                  }
-                />
-              </Field>
-              <Field label="Supplier" htmlFor="supplier">
-                <Combobox
-                  id="supplier"
-                  options={supplierList.map((s) => ({ value: s.id, label: s.label }))}
-                  value={values.supplierId}
-                  onChange={(value) => set('supplierId', value)}
-                  placeholder="No supplier"
-                  createLabel="Add supplier"
-                  onCreate={(name) => createInlineSupplier.execute({ name, kind: 'other' })}
-                />
-              </Field>
-            </FieldRow>
+                    <Field label="Supplier" htmlFor="supplier">
+                      <Combobox
+                        id="supplier"
+                        options={supplierList.map((s) => ({ value: s.id, label: s.label }))}
+                        value={values.supplierId}
+                        onChange={(value) => set('supplierId', value)}
+                        placeholder="No supplier"
+                        createLabel="Add supplier"
+                        onCreate={(name) =>
+                          createInlineSupplier.execute({ name, kind: 'other' })
+                        }
+                      />
+                    </Field>
+                    <Field label="Source URL" htmlFor="sourceUrl" hint="Where it is bought">
+                      <Input
+                        id="sourceUrl"
+                        type="url"
+                        value={values.sourceUrl}
+                        placeholder="https://"
+                        onChange={(event) => set('sourceUrl', event.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </details>
+              </>
+            ) : (
+              <>
+                <FieldRow>
+                  <Field label="Code" htmlFor="code" hint="Made from the name if blank">
+                    <Input
+                      id="code"
+                      value={values.code}
+                      placeholder="KZ-ZSN-PRO-2"
+                      className="tabular"
+                      onChange={(event) => set('code', event.target.value.toUpperCase())}
+                    />
+                  </Field>
+                  <Field label="Slug" htmlFor="slug" hint="Shop address, made from the name">
+                    <Input
+                      id="slug"
+                      value={values.slug}
+                      placeholder="kz-zsn-pro-2"
+                      className="tabular"
+                      onChange={(event) => {
+                        setSlugTouched(true);
+                        set('slug', slugify(event.target.value));
+                      }}
+                    />
+                  </Field>
+                </FieldRow>
+                <Field label="Brand" htmlFor="brand" hint="Actual manufacturer, not supplier">
+                  <Combobox
+                    id="brand"
+                    options={brandList.map((brand) => ({
+                      value: brand.id,
+                      label: brand.label,
+                    }))}
+                    value={values.brandId}
+                    onChange={(value) => set('brandId', value)}
+                    placeholder="No brand"
+                    createLabel="Add brand"
+                    onCreate={(name) =>
+                      createInlineBrand.execute({ name, slug: slugify(name), active: true })
+                    }
+                  />
+                </Field>
 
-            <Field label="Source URL" htmlFor="sourceUrl" hint="Where it is bought">
-              <Input
-                id="sourceUrl"
-                type="url"
-                value={values.sourceUrl}
-                placeholder="https://www.amazon.com/..."
-                onChange={(event) => set('sourceUrl', event.target.value)}
-              />
-            </Field>
+                <FieldRow>
+                  <Field label="Category" htmlFor="category">
+                    <Combobox
+                      id="category"
+                      options={categoryList.map((c) => ({ value: c.id, label: c.label }))}
+                      value={values.categoryId}
+                      onChange={(value) => set('categoryId', value)}
+                      placeholder="Uncategorised"
+                      createLabel="Add category"
+                      onCreate={(name) =>
+                        createInlineCategory.execute({ name, slug: slugify(name) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Supplier" htmlFor="supplier">
+                    <Combobox
+                      id="supplier"
+                      options={supplierList.map((s) => ({ value: s.id, label: s.label }))}
+                      value={values.supplierId}
+                      onChange={(value) => set('supplierId', value)}
+                      placeholder="No supplier"
+                      createLabel="Add supplier"
+                      onCreate={(name) => createInlineSupplier.execute({ name, kind: 'other' })}
+                    />
+                  </Field>
+                </FieldRow>
+
+                <Field label="Source URL" htmlFor="sourceUrl" hint="Where it is bought">
+                  <Input
+                    id="sourceUrl"
+                    type="url"
+                    value={values.sourceUrl}
+                    placeholder="https://"
+                    onChange={(event) => set('sourceUrl', event.target.value)}
+                  />
+                </Field>
+              </>
+            )}
           </div>
         </Surface>
 
         <Surface id="variants" className="scroll-mt-32">
           <SurfaceHeader
-            title="Variants"
-            hint="What is stocked and sold. One per colour, size or pack."
+            title={quick ? 'Price and options' : 'Variants'}
+            hint={
+              quick
+                ? 'Sell price in US$. Add options for each tuning, connector or colour.'
+                : 'What is stocked and sold. One per colour, size or pack.'
+            }
             action={
               <Button
                 type="button"
@@ -527,16 +635,18 @@ export function ProductForm({
                   }))
                 }
               >
-                <Plus className="size-3.5" /> Add variant
+                <Plus className="size-3.5" /> {quick ? 'Add option' : 'Add variant'}
               </Button>
             }
           />
-          <p className="border-line-subtle border-b px-4 py-2.5 text-[12px] text-ink-3">
-            <span className="text-ink">Sell</span> is the price customers pay (US$).{' '}
-            <span className="text-ink">List cost</span> is the supplier&rsquo;s price, used for
-            margin until stock is received at a real landed cost. Fields marked{' '}
-            <span className="text-negative">*</span> are required.
-          </p>
+          {quick ? null : (
+            <p className="border-line-subtle border-b px-4 py-2.5 text-[12px] text-ink-3">
+              <span className="text-ink">Sell</span> is the price customers pay (US$).{' '}
+              <span className="text-ink">List cost</span> is the supplier&rsquo;s price, used
+              for margin until stock is received at a real landed cost. Fields marked{' '}
+              <span className="text-negative">*</span> are required.
+            </p>
+          )}
           <div className="divide-y divide-line-subtle">
             {values.variants.map((variant, index) => (
               <div
@@ -559,16 +669,22 @@ export function ProductForm({
                 </Field>
                 <Field
                   label="SKU"
-                  required
+                  required={skuRequired}
                   labelClassName={index > 0 ? 'sm:sr-only' : undefined}
                   htmlFor={`vsku-${index}`}
                 >
                   <Input
                     id={`vsku-${index}`}
                     value={variant.sku}
-                    required
+                    required={skuRequired && !variant.id}
                     className="tabular"
-                    placeholder="NX-WYZE-PANV3-BLK"
+                    placeholder={
+                      skuRequired
+                        ? 'KZ-ZSN-PRO-2-BLK'
+                        : variant.id
+                          ? 'Unchanged'
+                          : 'Made for you'
+                    }
                     onChange={(event) =>
                       setVariant(variant.key, { sku: event.target.value.toUpperCase() })
                     }
@@ -590,63 +706,68 @@ export function ProductForm({
                     }
                   />
                 </Field>
-                <Field
-                  label="Barcode"
-                  labelClassName={index > 0 ? 'sm:sr-only' : undefined}
-                  htmlFor={`vbarcode-${index}`}
-                >
-                  <Input
-                    id={`vbarcode-${index}`}
-                    value={variant.barcode}
-                    placeholder="Optional"
-                    onChange={(event) =>
-                      setVariant(variant.key, { barcode: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field
-                  label="List cost"
-                  labelClassName={index > 0 ? 'sm:sr-only' : undefined}
-                  htmlFor={`vcost-${index}`}
-                >
-                  <Input
-                    id={`vcost-${index}`}
-                    numeric
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    value={variant.referenceCost}
-                    onChange={(event) =>
-                      setVariant(variant.key, { referenceCost: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field
-                  label="Weight (g)"
-                  labelClassName={index > 0 ? 'sm:sr-only' : undefined}
-                  htmlFor={`vweight-${index}`}
-                >
-                  <Input
-                    id={`vweight-${index}`}
-                    numeric
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={variant.weightGrams}
-                    onChange={(event) =>
-                      setVariant(variant.key, { weightGrams: event.target.value })
-                    }
-                  />
-                </Field>
-                <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-[12px] text-ink-3 sm:col-start-6 sm:row-start-2 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
-                  <input
-                    type="checkbox"
-                    checked={variant.isStrategic}
-                    onChange={(event) =>
-                      setVariant(variant.key, { isStrategic: event.target.checked })
-                    }
-                    className="mt-0.5 size-4 shrink-0 accent-[var(--nx-accent)]"
-                  />
-                  Strategic stock
-                </label>
+                {quick ? null : (
+                  <>
+                    {' '}
+                    <Field
+                      label="Barcode"
+                      labelClassName={index > 0 ? 'sm:sr-only' : undefined}
+                      htmlFor={`vbarcode-${index}`}
+                    >
+                      <Input
+                        id={`vbarcode-${index}`}
+                        value={variant.barcode}
+                        placeholder="Optional"
+                        onChange={(event) =>
+                          setVariant(variant.key, { barcode: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label="List cost"
+                      labelClassName={index > 0 ? 'sm:sr-only' : undefined}
+                      htmlFor={`vcost-${index}`}
+                    >
+                      <Input
+                        id={`vcost-${index}`}
+                        numeric
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={variant.referenceCost}
+                        onChange={(event) =>
+                          setVariant(variant.key, { referenceCost: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label="Weight (g)"
+                      labelClassName={index > 0 ? 'sm:sr-only' : undefined}
+                      htmlFor={`vweight-${index}`}
+                    >
+                      <Input
+                        id={`vweight-${index}`}
+                        numeric
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={variant.weightGrams}
+                        onChange={(event) =>
+                          setVariant(variant.key, { weightGrams: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-[12px] text-ink-3 sm:col-start-6 sm:row-start-2 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={variant.isStrategic}
+                        onChange={(event) =>
+                          setVariant(variant.key, { isStrategic: event.target.checked })
+                        }
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--nx-accent)]"
+                      />
+                      Strategic stock
+                    </label>
+                  </>
+                )}
                 <label className="flex min-h-11 items-center gap-2 text-[12px] text-ink-3 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
                   <input
                     type="radio"
@@ -720,69 +841,189 @@ export function ProductForm({
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>
-                <div className="sm:col-span-3">
-                  <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
-                  {variant.attributes.map((attribute, attributeIndex) => (
-                    <div key={attribute.id} className="mb-1 flex gap-1">
-                      <Input
-                        value={attribute.key}
-                        placeholder="colour"
-                        onChange={(event) =>
-                          setVariant(variant.key, {
-                            attributes: variant.attributes.map((item, i) =>
-                              i === attributeIndex
-                                ? { ...item, key: event.target.value }
-                                : item,
-                            ),
-                          })
-                        }
-                      />
-                      <Input
-                        value={attribute.value}
-                        placeholder="Black"
-                        onChange={(event) =>
-                          setVariant(variant.key, {
-                            attributes: variant.attributes.map((item, i) =>
-                              i === attributeIndex
-                                ? { ...item, value: event.target.value }
-                                : item,
-                            ),
-                          })
-                        }
-                      />
+                {quick ? (
+                  <details className="rounded-control border border-line-subtle px-3 py-2 sm:col-span-6">
+                    <summary className="cursor-pointer text-[12.5px] text-ink-3">
+                      Advanced for this option: barcode, cost, weight, attributes
+                    </summary>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-4">
+                      <Field label="Barcode" htmlFor={`vbarcode-${index}`}>
+                        <Input
+                          id={`vbarcode-${index}`}
+                          value={variant.barcode}
+                          placeholder="Optional"
+                          onChange={(event) =>
+                            setVariant(variant.key, { barcode: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="List cost" htmlFor={`vcost-${index}`}>
+                        <Input
+                          id={`vcost-${index}`}
+                          numeric
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={variant.referenceCost}
+                          onChange={(event) =>
+                            setVariant(variant.key, { referenceCost: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Weight (g)" htmlFor={`vweight-${index}`}>
+                        <Input
+                          id={`vweight-${index}`}
+                          numeric
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={variant.weightGrams}
+                          onChange={(event) =>
+                            setVariant(variant.key, { weightGrams: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-[12px] text-ink-3 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={variant.isStrategic}
+                          onChange={(event) =>
+                            setVariant(variant.key, { isStrategic: event.target.checked })
+                          }
+                          className="mt-0.5 size-4 shrink-0 accent-[var(--nx-accent)]"
+                        />
+                        Strategic stock
+                      </label>
+                      <div className="sm:col-span-3">
+                        <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
+                        {variant.attributes.map((attribute, attributeIndex) => (
+                          <div key={attribute.id} className="mb-1 flex gap-1">
+                            <Input
+                              value={attribute.key}
+                              placeholder="colour"
+                              onChange={(event) =>
+                                setVariant(variant.key, {
+                                  attributes: variant.attributes.map((item, i) =>
+                                    i === attributeIndex
+                                      ? { ...item, key: event.target.value }
+                                      : item,
+                                  ),
+                                })
+                              }
+                            />
+                            <Input
+                              value={attribute.value}
+                              placeholder="Black"
+                              onChange={(event) =>
+                                setVariant(variant.key, {
+                                  attributes: variant.attributes.map((item, i) =>
+                                    i === attributeIndex
+                                      ? { ...item, value: event.target.value }
+                                      : item,
+                                  ),
+                                })
+                              }
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Remove attribute"
+                              onClick={() =>
+                                setVariant(variant.key, {
+                                  attributes: variant.attributes.filter(
+                                    (_, i) => i !== attributeIndex,
+                                  ),
+                                })
+                              }
+                            >
+                              <Trash2 className="size-3" />
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setVariant(variant.key, {
+                              attributes: [
+                                ...variant.attributes,
+                                { id: crypto.randomUUID(), key: '', value: '' },
+                              ],
+                            })
+                          }
+                        >
+                          Add attribute
+                        </Button>
+                      </div>
+                    </div>
+                  </details>
+                ) : (
+                  <>
+                    <div className="sm:col-span-3">
+                      <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
+                      {variant.attributes.map((attribute, attributeIndex) => (
+                        <div key={attribute.id} className="mb-1 flex gap-1">
+                          <Input
+                            value={attribute.key}
+                            placeholder="colour"
+                            onChange={(event) =>
+                              setVariant(variant.key, {
+                                attributes: variant.attributes.map((item, i) =>
+                                  i === attributeIndex
+                                    ? { ...item, key: event.target.value }
+                                    : item,
+                                ),
+                              })
+                            }
+                          />
+                          <Input
+                            value={attribute.value}
+                            placeholder="Black"
+                            onChange={(event) =>
+                              setVariant(variant.key, {
+                                attributes: variant.attributes.map((item, i) =>
+                                  i === attributeIndex
+                                    ? { ...item, value: event.target.value }
+                                    : item,
+                                ),
+                              })
+                            }
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Remove attribute"
+                            onClick={() =>
+                              setVariant(variant.key, {
+                                attributes: variant.attributes.filter(
+                                  (_, i) => i !== attributeIndex,
+                                ),
+                              })
+                            }
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        </div>
+                      ))}
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
-                        aria-label="Remove attribute"
+                        size="sm"
                         onClick={() =>
                           setVariant(variant.key, {
-                            attributes: variant.attributes.filter(
-                              (_, i) => i !== attributeIndex,
-                            ),
+                            attributes: [
+                              ...variant.attributes,
+                              { id: crypto.randomUUID(), key: '', value: '' },
+                            ],
                           })
                         }
                       >
-                        <Trash2 className="size-3" />
+                        Add attribute
                       </Button>
                     </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setVariant(variant.key, {
-                        attributes: [
-                          ...variant.attributes,
-                          { id: crypto.randomUUID(), key: '', value: '' },
-                        ],
-                      })
-                    }
-                  >
-                    Add attribute
-                  </Button>
-                </div>
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -794,12 +1035,12 @@ export function ProductForm({
 
         <Surface>
           <SurfaceHeader title="Catalog" hint="Used by the public storefront" />
-          <div className="space-y-3 p-4">
+          <CatalogBody collapsed={quick}>
             <Field label="Summary" htmlFor="summary" hint="One line">
               <Input
                 id="summary"
                 value={values.summary}
-                placeholder="Indoor and outdoor pan-tilt security camera, IP65 rated."
+                placeholder="One line a customer reads first"
                 onChange={(event) => set('summary', event.target.value)}
               />
             </Field>
@@ -1250,7 +1491,7 @@ export function ProductForm({
                 onChange={(event) => set('notes', event.target.value)}
               />
             </Field>
-          </div>
+          </CatalogBody>
         </Surface>
       </div>
 
@@ -1305,7 +1546,11 @@ export function ProductForm({
 
         <div className="flex flex-col gap-2 border-line-subtle border-t p-4">
           <SubmitButton pending={isPending} size="lg" className="w-full max-md:hidden">
-            {isEdit ? 'Save changes' : 'Create product'}
+            {isEdit
+              ? 'Save changes'
+              : values.status === 'draft'
+                ? 'Save as draft'
+                : 'Create product'}
           </SubmitButton>
           {dirty ? (
             <p role="status" className="text-[12px] text-warning">
@@ -1341,11 +1586,34 @@ export function ProductForm({
             size="lg"
             className="h-12 shrink-0 px-6 text-[15px]"
           >
-            {isEdit ? 'Save changes' : 'Create product'}
+            {isEdit
+              ? 'Save changes'
+              : values.status === 'draft'
+                ? 'Save as draft'
+                : 'Create product'}
           </SubmitButton>
         </div>
       </ActionBar>
     </form>
+  );
+}
+
+/** The shop copy: in view by default, folded away under quick entry (still saved either way). */
+function CatalogBody({
+  collapsed,
+  children,
+}: {
+  collapsed: boolean;
+  children: React.ReactNode;
+}) {
+  if (!collapsed) return <div className="space-y-3 p-4">{children}</div>;
+  return (
+    <details className="group">
+      <summary className="cursor-pointer px-4 py-3 text-[13px] text-ink-2">
+        Advanced: shop description, specifications, FAQ and merchandising
+      </summary>
+      <div className="space-y-3 px-4 pb-4">{children}</div>
+    </details>
   );
 }
 
