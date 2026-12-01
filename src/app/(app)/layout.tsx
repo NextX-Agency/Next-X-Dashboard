@@ -2,7 +2,7 @@ import type { Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { MemberProvider } from '@/components/providers/member-provider';
-import { SetupProvider } from '@/components/providers/setup-provider';
+import { BrandProvider, SetupProvider } from '@/components/providers/setup-provider';
 import { MobileNavProvider, TabBar } from '@/components/shell/mobile-nav';
 import { ScrollChrome } from '@/components/shell/scroll-chrome';
 import { SetupBanner } from '@/components/shell/setup-banner';
@@ -15,6 +15,7 @@ import { REQUEST_ID_HEADER } from '@/lib/observability';
 import { requireMember } from '@/server/auth';
 import { getBusinessSetup } from '@/server/queries/business-setup';
 import { getLiveRate } from '@/server/queries/overview';
+import { getAdminSettings } from '@/server/queries/reference';
 import './mobile.css';
 import {
   getUnreadNotificationCount,
@@ -55,12 +56,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const requestId = (await headers()).get(REQUEST_ID_HEADER) ?? 'app-layout';
   const member = await requireMember(requestId);
   const currentMember = { fullName: member.fullName, email: member.email, role: member.role };
-  const [recentNotifications, unreadNotificationCount, setup, liveRate] = await Promise.all([
-    listNotificationsForMember(member.id),
-    getUnreadNotificationCount(member.id),
-    getBusinessSetup(),
-    getLiveRate(),
-  ]);
+  const [recentNotifications, unreadNotificationCount, setup, liveRate, settings] =
+    await Promise.all([
+      listNotificationsForMember(member.id),
+      getUnreadNotificationCount(member.id),
+      getBusinessSetup(),
+      getLiveRate(),
+      getAdminSettings(),
+    ]);
+  const brand = { name: settings?.businessName ?? '', logoUrl: settings?.logoUrl ?? null };
   // The rate in effect now (a future-dated rate is not used until its date), as the Overview reads it.
   const rate = liveRate
     ? {
@@ -80,42 +84,44 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <MemberProvider member={currentMember}>
       <SetupProvider setup={setupValues(setup)}>
-        <MobileNavProvider>
-          <ScrollChrome />
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
-          >
-            Skip to content
-          </a>
-          <div
-            lang="en"
-            className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
-          >
-            <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
-              <Sidebar />
-            </aside>
+        <BrandProvider brand={brand}>
+          <MobileNavProvider>
+            <ScrollChrome />
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
+            >
+              Skip to content
+            </a>
+            <div
+              lang="en"
+              className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
+            >
+              <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
+                <Sidebar />
+              </aside>
 
-            <div className="flex min-w-0 flex-col">
-              <Topbar
-                member={currentMember}
-                notifications={notificationItems}
-                unreadCount={unreadNotificationCount}
-                rate={rate}
-              />
-              <SetupBanner />
-              <ToolNotice />
-              <main
-                id="main"
-                tabIndex={-1}
-                className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
-              >
-                {children}
-              </main>
+              <div className="flex min-w-0 flex-col">
+                <Topbar
+                  member={currentMember}
+                  notifications={notificationItems}
+                  unreadCount={unreadNotificationCount}
+                  rate={rate}
+                />
+                <SetupBanner />
+                <ToolNotice />
+                <main
+                  id="main"
+                  tabIndex={-1}
+                  className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
+                >
+                  {children}
+                </main>
+              </div>
+              <TabBar />
             </div>
-            <TabBar />
-          </div>
-        </MobileNavProvider>
+          </MobileNavProvider>
+        </BrandProvider>
       </SetupProvider>
     </MemberProvider>
   );

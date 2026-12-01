@@ -255,12 +255,22 @@ export const catalogSetupSchema = z.object({
   quickEntry: z.boolean().default(false),
   /** Staff may type a sell price in SRD as well as USD (the SRD amount then stays fixed). */
   srdPrices: z.boolean().default(false),
+  /**
+   * Named fields on every product option, stored as option attributes and searched at the counter:
+   * connector and tuning for audio, size and colour for apparel. Empty keeps the free-form list.
+   */
+  optionAttributes: z
+    .array(z.string().trim().min(1).max(40))
+    .max(8)
+    .default([])
+    .transform((names) => [...new Set(names)]),
 });
 export type CatalogSetup = z.infer<typeof catalogSetupSchema>;
 export const DEFAULT_CATALOG_SETUP: CatalogSetup = {
   skuRequired: true,
   quickEntry: false,
   srdPrices: false,
+  optionAttributes: [],
 };
 
 export const businessSetupValuesSchema = z.object({
@@ -363,7 +373,12 @@ export const PRESETS: Preset[] = [
     values: {
       preset: 'nextx-audio',
       tools: {},
-      catalog: { skuRequired: false, quickEntry: true, srdPrices: true },
+      catalog: {
+        skuRequired: false,
+        quickEntry: true,
+        srdPrices: true,
+        optionAttributes: ['Connector', 'Tuning', 'Microphone', 'Cable length'],
+      },
       primaryAction: 'quick-sale',
       shortcuts: [
         'quick-sale',
@@ -382,7 +397,12 @@ export const PRESETS: Preset[] = [
       'A single-shop retailer: selling, products and stock first, with a typed SKU on every option. Quote requests, commissions and owner equity are hidden from daily menus.',
     values: {
       preset: 'general-retail',
-      catalog: { skuRequired: true, quickEntry: false, srdPrices: false },
+      catalog: {
+        skuRequired: true,
+        quickEntry: false,
+        srdPrices: false,
+        optionAttributes: ['Size', 'Colour'],
+      },
       tools: {
         quotes: 'hidden',
         commissions: 'hidden',
@@ -464,6 +484,14 @@ export function describeSetupChanges(
       from: before.catalog.srdPrices ? 'USD or SRD' : 'USD only',
       to: after.catalog.srdPrices ? 'USD or SRD' : 'USD only',
       note: 'Existing prices keep their currency and amount.',
+    });
+  }
+  if (before.catalog.optionAttributes.join() !== after.catalog.optionAttributes.join()) {
+    changes.push({
+      label: 'Option fields',
+      from: before.catalog.optionAttributes.join(', ') || 'None',
+      to: after.catalog.optionAttributes.join(', ') || 'None',
+      note: 'Values already saved on products are kept.',
     });
   }
   if (before.primaryAction !== after.primaryAction) {

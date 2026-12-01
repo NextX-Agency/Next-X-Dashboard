@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Field, Select } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { Surface, SurfaceHeader } from '@/components/ui/surface';
 import {
   type BusinessSetupValues,
@@ -57,6 +57,9 @@ export function BusinessSetupEditor(props: SetupEditorProps) {
     null,
   );
   const [acknowledged, setAcknowledged] = useState(false);
+  const [attributesText, setAttributesText] = useState(
+    props.values.catalog.optionAttributes.join(', '),
+  );
   const [error, setError] = useState<string | null>(null);
 
   const fail = (message: string | undefined) => {
@@ -150,7 +153,10 @@ export function BusinessSetupEditor(props: SetupEditorProps) {
                   size="sm"
                   variant="secondary"
                   disabled={disabled}
-                  onClick={() => setDraft(preset.values)}
+                  onClick={() => {
+                    setDraft(preset.values);
+                    setAttributesText(preset.values.catalog.optionAttributes.join(', '));
+                  }}
                 >
                   Use as starting point
                 </Button>
@@ -259,6 +265,31 @@ export function BusinessSetupEditor(props: SetupEditorProps) {
               </span>
             </span>
           </label>
+          <Field
+            label="Option fields"
+            htmlFor={`${formId}-option-attributes`}
+            hint="Comma separated, up to 8. Shown on every product option and searched at the counter."
+          >
+            <Input
+              id={`${formId}-option-attributes`}
+              value={attributesText}
+              disabled={disabled}
+              placeholder="Connector, Tuning, Microphone"
+              onChange={(event) => {
+                setAttributesText(event.target.value);
+                const names = event.target.value
+                  .split(',')
+                  .map((name) => name.trim())
+                  .filter(Boolean)
+                  .slice(0, 8);
+                setDraft((current) => ({
+                  ...current,
+                  preset: null,
+                  catalog: { ...current.catalog, optionAttributes: names },
+                }));
+              }}
+            />
+          </Field>
           <label className="flex min-h-11 items-start gap-2 sm:min-h-0">
             <input
               type="checkbox"

@@ -9,7 +9,7 @@ import { useShowsHref } from '@/components/providers/setup-provider';
 import { cn } from '@/lib/cn';
 import { isGroupOpen, type NavToggles, revealCurrentGroup } from '@/lib/nav-toggle';
 import { activeNavGroup, activeNavItem, NAVIGATION } from '@/lib/navigation';
-import { Wordmark } from './wordmark';
+import { BusinessWordmark } from './business-wordmark';
 
 /**
  * Primary navigation: eight groups, with the group you are in held open.
@@ -66,7 +66,7 @@ export function Sidebar({
             href="/dashboard"
             className="inline-flex min-h-11 items-center rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-0"
           >
-            <Wordmark />
+            <BusinessWordmark />
           </Link>
         </div>
       ) : null}

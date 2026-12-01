@@ -227,6 +227,9 @@ export function ProductForm({
   // Business setup decides how much this form asks up front (audit 2026-11-30, #6).
   const { catalog } = useBusinessSetup();
   const quick = catalog.quickEntry;
+  const configuredAttributes = new Set(
+    catalog.optionAttributes.map((name) => name.trim().toLowerCase()),
+  );
   const skuRequired = catalog.skuRequired;
 
   const [values, setValues] = useState<ProductFormValues>(() =>
@@ -743,6 +746,32 @@ export function ProductForm({
                     show={catalog.srdPrices || variant.priceCurrency === 'SRD'}
                   />
                 </Field>
+                {catalog.optionAttributes.length > 0 ? (
+                  <div className="grid gap-2 sm:col-span-6 sm:grid-cols-4">
+                    {catalog.optionAttributes.map((attributeName) => (
+                      <Field
+                        key={attributeName}
+                        label={attributeName}
+                        htmlFor={`vattr-${index}-${attributeName}`}
+                      >
+                        <Input
+                          id={`vattr-${index}-${attributeName}`}
+                          value={attributeValue(variant, attributeName)}
+                          placeholder="Optional"
+                          onChange={(event) =>
+                            setVariant(variant.key, {
+                              attributes: withAttribute(
+                                variant.attributes,
+                                attributeName,
+                                event.target.value,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                ) : null}
                 {quick ? null : (
                   <>
                     {' '}
@@ -931,7 +960,79 @@ export function ProductForm({
                       </label>
                       <div className="sm:col-span-3">
                         <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
-                        {variant.attributes.map((attribute, attributeIndex) => (
+                        {variant.attributes.map((attribute, attributeIndex) =>
+                          configuredAttributes.has(
+                            attribute.key.trim().toLowerCase(),
+                          ) ? null : (
+                            <div key={attribute.id} className="mb-1 flex gap-1">
+                              <Input
+                                value={attribute.key}
+                                placeholder="colour"
+                                onChange={(event) =>
+                                  setVariant(variant.key, {
+                                    attributes: variant.attributes.map((item, i) =>
+                                      i === attributeIndex
+                                        ? { ...item, key: event.target.value }
+                                        : item,
+                                    ),
+                                  })
+                                }
+                              />
+                              <Input
+                                value={attribute.value}
+                                placeholder="Black"
+                                onChange={(event) =>
+                                  setVariant(variant.key, {
+                                    attributes: variant.attributes.map((item, i) =>
+                                      i === attributeIndex
+                                        ? { ...item, value: event.target.value }
+                                        : item,
+                                    ),
+                                  })
+                                }
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Remove attribute"
+                                onClick={() =>
+                                  setVariant(variant.key, {
+                                    attributes: variant.attributes.filter(
+                                      (_, i) => i !== attributeIndex,
+                                    ),
+                                  })
+                                }
+                              >
+                                <Trash2 className="size-3" />
+                              </Button>
+                            </div>
+                          ),
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setVariant(variant.key, {
+                              attributes: [
+                                ...variant.attributes,
+                                { id: crypto.randomUUID(), key: '', value: '' },
+                              ],
+                            })
+                          }
+                        >
+                          Add attribute
+                        </Button>
+                      </div>
+                    </div>
+                  </details>
+                ) : (
+                  <>
+                    <div className="sm:col-span-3">
+                      <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
+                      {variant.attributes.map((attribute, attributeIndex) =>
+                        configuredAttributes.has(attribute.key.trim().toLowerCase()) ? null : (
                           <div key={attribute.id} className="mb-1 flex gap-1">
                             <Input
                               value={attribute.key}
@@ -975,74 +1076,8 @@ export function ProductForm({
                               <Trash2 className="size-3" />
                             </Button>
                           </div>
-                        ))}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            setVariant(variant.key, {
-                              attributes: [
-                                ...variant.attributes,
-                                { id: crypto.randomUUID(), key: '', value: '' },
-                              ],
-                            })
-                          }
-                        >
-                          Add attribute
-                        </Button>
-                      </div>
-                    </div>
-                  </details>
-                ) : (
-                  <>
-                    <div className="sm:col-span-3">
-                      <p className="mb-1 text-[11px] text-ink-4">Attributes</p>
-                      {variant.attributes.map((attribute, attributeIndex) => (
-                        <div key={attribute.id} className="mb-1 flex gap-1">
-                          <Input
-                            value={attribute.key}
-                            placeholder="colour"
-                            onChange={(event) =>
-                              setVariant(variant.key, {
-                                attributes: variant.attributes.map((item, i) =>
-                                  i === attributeIndex
-                                    ? { ...item, key: event.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                          />
-                          <Input
-                            value={attribute.value}
-                            placeholder="Black"
-                            onChange={(event) =>
-                              setVariant(variant.key, {
-                                attributes: variant.attributes.map((item, i) =>
-                                  i === attributeIndex
-                                    ? { ...item, value: event.target.value }
-                                    : item,
-                                ),
-                              })
-                            }
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Remove attribute"
-                            onClick={() =>
-                              setVariant(variant.key, {
-                                attributes: variant.attributes.filter(
-                                  (_, i) => i !== attributeIndex,
-                                ),
-                              })
-                            }
-                          >
-                            <Trash2 className="size-3" />
-                          </Button>
-                        </div>
-                      ))}
+                        ),
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -1676,6 +1711,24 @@ function parseMoneySafe(value: string, currency: 'USD' | 'SRD'): number | null {
   } catch {
     return null;
   }
+}
+
+/** An option's value for a configured field (matched without regard to case). */
+function attributeValue(variant: VariantRow, name: string): string {
+  const wanted = name.trim().toLowerCase();
+  return variant.attributes.find((row) => row.key.trim().toLowerCase() === wanted)?.value ?? '';
+}
+
+/** Set, add or clear one configured field in an option's attribute rows. */
+function withAttribute(rows: AttributeRow[], name: string, value: string): AttributeRow[] {
+  const wanted = name.trim().toLowerCase();
+  const exists = rows.some((row) => row.key.trim().toLowerCase() === wanted);
+  if (!exists) {
+    return value ? [...rows, { id: crypto.randomUUID(), key: name, value }] : rows;
+  }
+  return value
+    ? rows.map((row) => (row.key.trim().toLowerCase() === wanted ? { ...row, value } : row))
+    : rows.filter((row) => row.key.trim().toLowerCase() !== wanted);
 }
 
 /** The shop copy: in view by default, folded away under quick entry (still saved either way). */

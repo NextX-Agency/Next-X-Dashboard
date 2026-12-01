@@ -28,7 +28,7 @@ export function SetupProvider({
 const FALLBACK: BusinessSetupValues = {
   preset: null,
   tools: {},
-  catalog: { skuRequired: true, quickEntry: false, srdPrices: false },
+  catalog: { skuRequired: true, quickEntry: false, srdPrices: false, optionAttributes: [] },
   primaryAction: 'new-purchase-order',
   shortcuts: [],
 };
@@ -50,4 +50,16 @@ export function useToolStateForPath(pathname: string) {
   const setup = useBusinessSetup();
   const tool = toolForPath(pathname);
   return tool ? { tool, state: toolState(setup, tool) } : null;
+}
+
+/** The business's own name and logo for the dashboard shell (Settings → Business). */
+export type Brand = { name: string; logoUrl: string | null };
+const BrandContext = createContext<Brand | null>(null);
+
+export function BrandProvider({ brand, children }: { brand: Brand; children: ReactNode }) {
+  return <BrandContext value={brand}>{children}</BrandContext>;
+}
+
+export function useBrand(): Brand | null {
+  return use(BrandContext);
 }

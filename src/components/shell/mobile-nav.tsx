@@ -17,9 +17,9 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { useShowsHref } from '@/components/providers/setup-provider';
 import { cn } from '@/lib/cn';
 import { isActivePath } from '@/lib/navigation';
+import { BusinessWordmark } from './business-wordmark';
 import { Sidebar } from './sidebar';
 import { ThemeToggle } from './theme-toggle';
-import { Wordmark } from './wordmark';
 
 /**
  * Phone and tablet navigation: one drawer, opened from the bottom bar's "Menu" (phones) or the
@@ -72,7 +72,7 @@ export function MobileNavProvider({ children }: { children: ReactNode }) {
                 onClick={() => setOpen(false)}
                 className="inline-flex min-h-12 items-center rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <Wordmark />
+                <BusinessWordmark />
               </Link>
               <Dialog.Close
                 aria-label="Close navigation"
