@@ -2,7 +2,7 @@ import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ProductThumb } from '@/components/catalog/product-thumb';
-import { OrderActions } from '@/components/forms/order-actions';
+import { OrderActions, OrderNextStep } from '@/components/forms/order-actions';
 import { PageHeader } from '@/components/patterns/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -59,6 +59,24 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         }
       />
       <div className="space-y-4">
+        <OrderNextStep
+          id={order.id}
+          number={order.number}
+          status={order.orderStatus}
+          totalCents={order.totalCents}
+          paidCents={paid}
+          currency={order.currency}
+          locationName={order.locationName}
+          pickList={order.reservations
+            .filter((reservation) => reservation.status === 'active')
+            .map((reservation) => ({
+              id: reservation.id,
+              label: reservation.label,
+              sku: reservation.sku,
+              quantity: reservation.quantity,
+              locationName: reservation.locationName,
+            }))}
+        />
         <Surface>
           <SurfaceHeader title="Order summary" />
           <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
@@ -85,10 +103,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 )
               }
             />
-            <Field
-              label="Location"
-              value={order.fulfillment?.locationId ?? order.locationId ?? '—'}
-            />
+            <Field label="Location" value={order.locationName ?? '—'} />
           </div>
           {order.notes ? (
             <div className="border-line-subtle border-t px-4 py-3 text-[13px] text-ink-3">
@@ -207,12 +222,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 <TBody>
                   {order.reservations.map((reservation) => (
                     <TR key={reservation.id}>
-                      <TD className="tabular text-[12px] text-ink-2">
-                        {reservation.variantId}
+                      <TD className="text-ink-2">
+                        {reservation.label}
+                        <span className="tabular block text-[11px] text-ink-4">
+                          {reservation.sku}
+                        </span>
                       </TD>
-                      <TD className="tabular text-[12px] text-ink-3">
-                        {reservation.locationId}
-                      </TD>
+                      <TD className="text-ink-3">{reservation.locationName}</TD>
                       <TD numeric>{reservation.quantity}</TD>
                       <TD>
                         <Badge

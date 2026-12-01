@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAction } from 'next-safe-action/hooks';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { initialStockLocation } from '@/components/catalog/location-choice';
 import { useUnsavedGuard } from '@/components/forms/use-unsaved-guard';
 import { ActionBar, scrollToId } from '@/components/ui/action-bar';
 import { Button } from '@/components/ui/button';
@@ -43,19 +44,29 @@ export function OrderForm({
   customers,
   locations,
   rateMicros,
+  initialSource = 'manual',
+  openOrders = {},
 }: {
   rateMicros: RateMicros;
   variants: SaleVariantOption[];
   customers: Option[];
   locations: LocationOption[];
+  /** `whatsapp` when the order is taken from a WhatsApp conversation (Orders → WhatsApp order). */
+  initialSource?: OrderSource;
+  /** Open orders per customer id, to catch the same request entered twice. */
+  openOrders?: Record<string, { id: string; number: string; status: string }[]>;
 }) {
   const router = useRouter();
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [orderDate, setOrderDate] = useState(today());
-  const [source, setSource] = useState<OrderSource>('manual');
+  const [source, setSource] = useState<OrderSource>(initialSource);
   const [currency, setCurrency] = useState<'USD' | 'SRD'>('USD');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
+  // Never a silent default when several locations are active: the pickup place is chosen.
+  const [locationId, setLocationId] = useState(
+    () => initialStockLocation(locations, null) ?? '',
+  );
+  const duplicates = customerId ? (openOrders[customerId] ?? []) : [];
   const [fulfillmentType, setFulfillmentType] = useState<'pickup' | 'delivery'>('pickup');
   const [scheduledFor, setScheduledFor] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -234,6 +245,40 @@ export function OrderForm({
       onSubmit={submit}
       className="grid grid-cols-1 gap-3 pb-28 md:gap-4 md:pb-0 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start"
     >
+      {source === 'whatsapp' ? (
+        <div className="rounded-card border border-line-subtle bg-inset px-4 py-3 text-[13px] text-ink-2 xl:col-span-2">
+          <p className="font-semibold text-ink">WhatsApp order</p>
+          <p className="mt-0.5 text-ink-3">
+            Saving records an enquiry (a draft order): nothing is reserved yet. Confirm it on
+            the next screen once the customer agrees, and record a payment when it is paid. A
+            sale is only complete when the order is handed over.
+          </p>
+        </div>
+      ) : null}
+      {duplicates.length > 0 ? (
+        <div
+          role="status"
+          className="rounded-card border border-warning/40 bg-warning-muted px-4 py-3 text-[13px] text-ink-2 xl:col-span-2"
+        >
+          <p className="font-semibold text-ink">This customer already has an open order</p>
+          <ul className="mt-1 list-disc pl-5">
+            {duplicates.map((order) => (
+              <li key={order.id}>
+                <a
+                  href={`/orders/${order.id}`}
+                  className="tabular underline underline-offset-2 hover:text-ink"
+                >
+                  {order.number}
+                </a>{' '}
+                ({order.status})
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-ink-3">
+            Add to that order instead if it is the same request.
+          </p>
+        </div>
+      ) : null}
       {issues.length > 0 ? (
         <div
           ref={issuesRef}
@@ -588,6 +633,14 @@ export function OrderForm({
         rateMicros={rateMicros}
         inSale={inOrder}
         lineCount={lines.length}
+        labels={{
+          addTitle: 'Add products to this order',
+          replaceTitle: 'Change product',
+          addButton: 'Add to order',
+          inDocument: 'in order',
+          footerNoun: 'this order',
+          hint: '',
+        }}
         returnFocusTo={pickerOpener}
         onChoose={applySelection}
       />

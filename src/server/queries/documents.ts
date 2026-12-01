@@ -340,11 +340,17 @@ export type OrderDetail = SaleDetail & {
     deliveryAddress: string | null;
     notes: string | null;
   } | null;
+  /** Readable name of the order's location (fulfillment location first). */
+  locationName: string | null;
   reservations: {
     id: string;
     orderItemId: string;
     variantId: string;
+    /** "Product · Option", the exact thing to pick. */
+    label: string;
+    sku: string;
     locationId: string;
+    locationName: string;
     quantity: number;
     status: 'active' | 'released' | 'consumed';
   }[];
@@ -357,9 +363,13 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
 
   const [header] = await db.execute<Record<string, string | null>>(sql`
     SELECT s.workflow_status::text, s.source::text, s.storefront_id,
-           sf.name AS storefront_name, s.location_id
+           sf.name AS storefront_name, s.location_id,
+           COALESCE(fl.name, sl.name) AS location_name
       FROM sales s
       LEFT JOIN storefronts sf ON sf.id = s.storefront_id
+      LEFT JOIN locations sl ON sl.id = s.location_id
+      LEFT JOIN order_fulfillments f ON f.order_id = s.id
+      LEFT JOIN locations fl ON fl.id = f.location_id
      WHERE s.id = ${id} AND s.number LIKE 'ORD-%'
      LIMIT 1
   `);
@@ -374,10 +384,14 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
        LIMIT 1
     `),
     db.execute<Record<string, string | null>>(sql`
-      SELECT id, order_item_id, variant_id, location_id, quantity::text, status::text
-        FROM inventory_reservations
-       WHERE order_id = ${id}
-       ORDER BY created_at, id
+      SELECT r.id, r.order_item_id, r.variant_id, r.location_id, r.quantity::text, r.status::text,
+             p.name AS product_name, v.name AS variant_name, v.sku, l.name AS location_name
+        FROM inventory_reservations r
+        JOIN product_variants v ON v.id = r.variant_id
+        JOIN products p ON p.id = v.product_id
+        LEFT JOIN locations l ON l.id = r.location_id
+       WHERE r.order_id = ${id}
+       ORDER BY r.created_at, r.id
     `),
   ]);
   const fulfillment = fulfillmentRows[0];
@@ -388,6 +402,7 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
     storefrontId: maybe(header.storefront_id),
     storefrontName: maybe(header.storefront_name),
     locationId: maybe(header.location_id),
+    locationName: maybe(header.location_name),
     fulfillment: fulfillment
       ? {
           id: text(fulfillment.id),
@@ -407,7 +422,10 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
       id: text(reservation.id),
       orderItemId: text(reservation.order_item_id),
       variantId: text(reservation.variant_id),
+      label: `${text(reservation.product_name)} · ${text(reservation.variant_name)}`,
+      sku: text(reservation.sku),
       locationId: text(reservation.location_id),
+      locationName: text(reservation.location_name, 'Unknown location'),
       quantity: num(reservation.quantity),
       status: text(
         reservation.status,
@@ -415,6 +433,38 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
       ) as OrderDetail['reservations'][number]['status'],
     })),
   };
+}
+
+/** Orders that are still open (draft, confirmed, ready), grouped by customer, newest first. */
+export async function listOpenOrdersByCustomer(): Promise<
+  Record<string, { id: string; number: string; status: string }[]>
+> {
+  if (!isDatabaseConfigured()) return {};
+  const rows = await db.execute<Record<string, string | null>>(sql`
+    SELECT s.id, s.number, s.customer_id, s.workflow_status::text AS status
+      FROM sales s
+     WHERE s.number LIKE 'ORD-%'
+       AND s.customer_id IS NOT NULL
+       AND s.workflow_status IN ('draft', 'confirmed', 'ready')
+     ORDER BY s.created_at DESC
+     LIMIT 500
+  `);
+  const grouped: Record<string, { id: string; number: string; status: string }[]> = {};
+  for (const row of rows) {
+    const key = text(row.customer_id);
+    const list = grouped[key] ?? [];
+    list.push({
+      id: text(row.id),
+      number: text(row.number),
+      status: humaniseStatus(text(row.status)),
+    });
+    grouped[key] = list;
+  }
+  return grouped;
+}
+
+function humaniseStatus(status: string): string {
+  return status === 'draft' ? 'enquiry, not confirmed' : status;
 }
 
 /* ── Purchase orders ─────────────────────────────────────────────────────── */

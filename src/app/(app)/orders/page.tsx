@@ -65,9 +65,14 @@ export default function OrdersPage({
       <PageHeader
         title="Orders"
         action={
-          <Button asChild variant="primary">
-            <Link href={'/orders/new' as Route}>New order</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="secondary">
+              <Link href={'/orders/new?source=whatsapp' as Route}>WhatsApp order</Link>
+            </Button>
+            <Button asChild variant="primary">
+              <Link href={'/orders/new' as Route}>New order</Link>
+            </Button>
+          </div>
         }
       />
       <Surface className="overflow-clip">
