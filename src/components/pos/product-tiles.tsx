@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import type { RateMicros } from '@/lib/fx';
 import type { CurrencyCode } from '@/lib/money';
 import { listPriceIn } from '@/lib/pos/cart';
-import { stockBadge } from '@/lib/pos/catalog';
+import { matchingOptions, stockBadge } from '@/lib/pos/catalog';
 import { formatPos } from '@/lib/pos/format';
 import type { PosProduct, Sellable } from '@/lib/pos/types';
 import { ProductPhoto } from './pos-image';
@@ -44,6 +44,7 @@ export function ProductTile({
   rateMicros,
   inCart,
   favourite,
+  query = '',
   onPress,
   onToggleFavourite,
 }: {
@@ -52,17 +53,25 @@ export function ProductTile({
   rateMicros: RateMicros;
   inCart: number;
   favourite: boolean;
-  onPress: (product: PosProduct) => void;
+  /** The search text: a tile names the option(s) it matched, with their own price and stock. */
+  query?: string;
+  onPress: (product: PosProduct, matched?: Sellable[]) => void;
   onToggleFavourite: (product: PosProduct) => void;
 }) {
   const hasOptions = product.sellables.length > 1;
-  const out = product.onHand <= 0;
+  const matched = query.trim() ? matchingOptions(product, query) : product.sellables;
+  const narrowed = hasOptions && matched.length < product.sellables.length;
+  const single = narrowed && matched.length === 1 ? matched[0] : null;
+  const shownOnHand = narrowed
+    ? matched.reduce((sum, sellable) => sum + Math.max(sellable.onHand, 0), 0)
+    : product.onHand;
+  const out = shownOnHand <= 0;
   return (
     <li className="relative">
       <button
         type="button"
         data-pos-tile=""
-        onClick={() => onPress(product)}
+        onClick={() => onPress(product, narrowed ? matched : undefined)}
         className={cn(
           'pos-tile flex h-full w-full select-none flex-col overflow-hidden rounded-card border border-line-subtle bg-raised text-left',
           'shadow-[var(--nx-shadow-raised)] transition-[border-color,transform] duration-150 hover:border-accent',
@@ -90,16 +99,33 @@ export function ProductTile({
           >
             {product.name}
           </span>
-          <span className="truncate text-[12px] text-ink-3">
-            {hasOptions
-              ? `${product.sellables.length} options`
-              : (product.sellables[0]?.option ?? product.brand ?? ' ')}
+          <span className={cn('truncate text-[12px]', narrowed ? 'text-accent' : 'text-ink-3')}>
+            {narrowed
+              ? `Matches: ${matched.map((sellable) => sellable.option ?? sellable.sku).join(', ')}`
+              : hasOptions
+                ? `${product.sellables.length} options`
+                : (product.sellables[0]?.option ?? product.brand ?? '\u00a0')}
           </span>
           <span className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1 pt-1.5">
             <span className="tabular font-bold text-[15px] text-ink">
-              {priceRange(product.minPriceCents, product.maxPriceCents, currency, rateMicros)}
+              {single
+                ? formatPos(
+                    listPriceIn(
+                      single.listPriceCents,
+                      currency,
+                      rateMicros,
+                      single.fixedSrdCents,
+                    ),
+                    currency,
+                  )
+                : priceRange(
+                    product.minPriceCents,
+                    product.maxPriceCents,
+                    currency,
+                    rateMicros,
+                  )}
             </span>
-            <StockBadge onHand={product.onHand} />
+            <StockBadge onHand={shownOnHand} />
           </span>
         </span>
       </button>

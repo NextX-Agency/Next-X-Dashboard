@@ -34,7 +34,13 @@ import {
   setOverride,
   setQuantity,
 } from '@/lib/pos/cart';
-import { categoryChips, filterProducts, groupProducts, sellableLabel } from '@/lib/pos/catalog';
+import {
+  categoryChips,
+  filterProducts,
+  groupProducts,
+  matchingOptions,
+  sellableLabel,
+} from '@/lib/pos/catalog';
 import { buildCodeIndex, resolveEntry } from '@/lib/pos/entry';
 import { describeSaleError, type SaleError } from '@/lib/pos/errors';
 import { formatPos } from '@/lib/pos/format';
@@ -403,9 +409,11 @@ export function PosApp({
     announce(`Added ${quantity > 1 ? `${quantity} x ` : ''}${sellableLabel(sellable)}`);
   }
 
-  function pressProduct(product: PosProduct) {
+  function pressProduct(product: PosProduct, matched?: Sellable[]) {
     const only = product.sellables[0];
     if (product.sellables.length === 1 && only) addSellable(only);
+    // The search named exactly one option ("zsn 3.5mm black"): add that one, no picker.
+    else if (matched?.length === 1 && matched[0]) addSellable(matched[0]);
     else setVariantFor(product);
   }
 
@@ -419,7 +427,7 @@ export function PosApp({
     }
     const matches = filterProducts(products, { query: text, category: null });
     if (matches.length === 1 && matches[0]) {
-      pressProduct(matches[0]);
+      pressProduct(matches[0], matchingOptions(matches[0], text));
       setQuery('');
       return `Found ${matches[0].name}`;
     }
@@ -1038,7 +1046,7 @@ export function PosApp({
                       ? `Nothing matches "${query.trim()}"`
                       : 'Nothing in this category'
                   }
-                  text="Check the spelling, or try a SKU or a brand."
+                  text="Every word has to fit the same option. Try fewer words, a SKU or a brand."
                   action={
                     <Button
                       type="button"
@@ -1062,6 +1070,7 @@ export function PosApp({
                       rateMicros={rate}
                       inCart={inCartByProduct.get(product.id) ?? 0}
                       favourite={favourites.includes(product.id)}
+                      query={deferredQuery}
                       onPress={pressProduct}
                       onToggleFavourite={(target) =>
                         setFavourites((current) => toggleFavourite(current, target.id))

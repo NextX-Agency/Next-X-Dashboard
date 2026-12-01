@@ -43,24 +43,30 @@ export function groupProducts(sellables: readonly Sellable[]): PosProduct[] {
   });
 }
 
-/** Every word typed must appear somewhere on the product, its brand, category, model, SKU or options. */
-export function productMatches(product: PosProduct, query: string): boolean {
+const productHaystack = (product: PosProduct) =>
+  [product.name, product.brand, product.category, product.model].map(norm).join(' \n ');
+const optionHaystack = (sellable: Sellable) =>
+  [sellable.sku, sellable.option, ...sellable.attributes].map(norm).join(' \n ');
+
+/**
+ * The options that match every word typed (audit 2026-11-30, #9). A word may match the product
+ * (name, brand, category, model) or the option itself (SKU, option name, attributes such as
+ * connector or tuning), but the option words must all belong to ONE option: "zsn 3.5mm black" does
+ * not match a product whose 3.5mm option is silver and whose black option is 4.4mm.
+ */
+export function matchingOptions(product: PosProduct, query: string): Sellable[] {
   const words = norm(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const haystack = [
-    product.name,
-    product.brand,
-    product.category,
-    product.model,
-    ...product.sellables.flatMap((sellable) => [
-      sellable.sku,
-      sellable.option,
-      ...sellable.attributes,
-    ]),
-  ]
-    .map(norm)
-    .join(' \n ');
-  return words.every((word) => haystack.includes(word));
+  if (words.length === 0) return product.sellables;
+  const own = productHaystack(product);
+  return product.sellables.filter((sellable) => {
+    const option = optionHaystack(sellable);
+    return words.every((word) => own.includes(word) || option.includes(word));
+  });
+}
+
+/** True when at least one option matches every word (see `matchingOptions`). */
+export function productMatches(product: PosProduct, query: string): boolean {
+  return matchingOptions(product, query).length > 0;
 }
 
 /** Rank so the product the cashier means is first: an SKU hit, then names starting with the text. */
