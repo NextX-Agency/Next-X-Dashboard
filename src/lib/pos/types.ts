@@ -35,6 +35,8 @@ export type Sellable = {
   /** Option values, kept only for search. */
   attributes: string[];
   listPriceCents: Cents;
+  /** The SRD amount when the price is fixed in SRD; charged exactly in an SRD sale. */
+  fixedSrdCents?: Cents | null;
   /** Units on hand (a bundle: how many complete bundles can be made). */
   onHand: number;
   /** Units promised to open orders. */

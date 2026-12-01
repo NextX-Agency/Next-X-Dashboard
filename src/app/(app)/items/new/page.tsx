@@ -5,6 +5,7 @@ import { ProductForm } from '@/components/forms/product-form';
 import { PageHeader } from '@/components/patterns/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getLiveRate } from '@/server/queries/overview';
 import {
   listBrandOptions,
   listCategoryOptions,
@@ -37,10 +38,18 @@ export default function NewProductPage() {
 }
 
 async function Loader() {
-  const [categories, suppliers, brands] = await Promise.all([
+  const [categories, suppliers, brands, rate] = await Promise.all([
     listCategoryOptions(),
     listSupplierOptions(),
     listBrandOptions(),
+    getLiveRate(),
   ]);
-  return <ProductForm categories={categories} suppliers={suppliers} brands={brands} />;
+  return (
+    <ProductForm
+      categories={categories}
+      suppliers={suppliers}
+      brands={brands}
+      rateMicros={rate?.rateMicros ?? null}
+    />
+  );
 }

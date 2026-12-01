@@ -10,7 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { productStatus, quoteRequestStatus, supplierKind } from './enums';
+import { currencyCode, productStatus, quoteRequestStatus, supplierKind } from './enums';
 import { members } from './identity';
 import { sales } from './sales';
 
@@ -236,6 +236,14 @@ export const productVariants = pgTable(
     attributes: jsonb().$type<Record<string, string>>().notNull().default({}),
     barcode: text(),
     listPriceCents: bigint({ mode: 'number' }).notNull().default(0),
+    /**
+     * The currency staff typed the sell price in (audit 2026-11-30, #3). USD: `listPriceCents` is
+     * that amount. SRD: `priceEnteredCents` holds the SRD amount, which stays fixed, and
+     * `listPriceCents` is its USD equivalent at the rate in effect, refreshed when a rate is
+     * recorded. Existing rows are USD, so nothing changes until someone prices in SRD.
+     */
+    priceCurrency: currencyCode().notNull().default('USD'),
+    priceEnteredCents: bigint({ mode: 'number' }),
     /** Supplier list price, for reference only. Never used to value stock. */
     referenceCostCents: bigint({ mode: 'number' }).notNull().default(0),
     weightGrams: integer().notNull().default(0),

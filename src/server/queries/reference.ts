@@ -601,6 +601,9 @@ export type ProductDetail = {
     name: string;
     sku: string;
     listPriceCents: Cents;
+    /** The currency the sell price was typed in; SRD keeps `priceEnteredCents` fixed. */
+    priceCurrency: 'USD' | 'SRD';
+    priceEnteredCents: Cents | null;
     referenceCostCents: Cents;
     weightGrams: number;
     isStrategic: boolean;
@@ -644,6 +647,7 @@ export async function getProduct(id: string): Promise<ProductDetail | null> {
   const [variants, images] = await Promise.all([
     db.execute<Record<string, string | null>>(sql`
       SELECT v.id, v.name, v.sku, v.barcode, v.attributes::text, v.list_price_cents::text, v.reference_cost_cents::text,
+             v.price_currency::text AS price_currency, v.price_entered_cents::text AS price_entered_cents,
               v.weight_grams::text AS weight_grams,
              v.is_strategic::text AS is_strategic, v.is_default::text AS is_default,
              v.is_active::text AS is_active,
@@ -697,6 +701,11 @@ export async function getProduct(id: string): Promise<ProductDetail | null> {
       name: text(variant.name),
       sku: text(variant.sku),
       listPriceCents: num(variant.list_price_cents),
+      priceCurrency: (text(variant.price_currency, 'USD') === 'SRD' ? 'SRD' : 'USD') as
+        | 'USD'
+        | 'SRD',
+      priceEnteredCents:
+        variant.price_entered_cents == null ? null : num(variant.price_entered_cents),
       referenceCostCents: num(variant.reference_cost_cents),
       weightGrams: num(variant.weight_grams),
       isStrategic: bool(variant.is_strategic),

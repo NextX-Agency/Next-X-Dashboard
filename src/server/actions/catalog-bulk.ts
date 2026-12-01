@@ -443,7 +443,13 @@ async function writePrice(
   if (record.target.kind === 'list') {
     await tx
       .update(productVariants)
-      .set({ listPriceCents: record.toCents, updatedAt: new Date() })
+      // A USD price typed here fixes the price in USD (an SRD-priced option stops following the rate).
+      .set({
+        listPriceCents: record.toCents,
+        priceCurrency: 'USD',
+        priceEnteredCents: null,
+        updatedAt: new Date(),
+      })
       .where(eq(productVariants.id, record.variantId));
     await syncLegacyUsdPrices(tx, [{ id: record.variantId, amountCents: record.toCents }]);
   } else {

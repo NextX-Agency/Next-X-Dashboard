@@ -22,6 +22,7 @@ import {
 import { logActivity } from '../services/posting';
 import { resolveProductHandles, resolveVariantSkus } from '../services/product-identity';
 import { postManualAdjustment, resolveAdjustmentLocation } from '../services/stock-adjust';
+import { storedPrice } from '../services/variant-pricing';
 import { ActionError, ownerAction, writeAction } from './client';
 
 /**
@@ -105,7 +106,16 @@ export const createProduct = writeAction
         variants: raw.variants,
         skuRequired: catalog.skuRequired,
       });
-      const input = { ...raw, ...handles, variants };
+      const priced = await Promise.all(
+        variants.map(async (variant) => ({
+          ...variant,
+          ...(await storedPrice(tx, {
+            currency: variant.priceCurrency,
+            amountCents: variant.listPriceCents,
+          })),
+        })),
+      );
+      const input = { ...raw, ...handles, variants: priced };
       const [product] = await tx
         .insert(products)
         .values({
@@ -151,6 +161,8 @@ export const createProduct = writeAction
             sku: variant.sku.toUpperCase(),
             name: variant.name,
             listPriceCents: variant.listPriceCents,
+            priceCurrency: variant.priceCurrency,
+            priceEnteredCents: variant.priceEnteredCents,
             referenceCostCents: variant.referenceCostCents,
             barcode: variant.barcode ?? null,
             attributes: variant.attributes,
@@ -224,7 +236,16 @@ export const updateProduct = writeAction
         skuRequired: catalog.skuRequired,
         productId: raw.id,
       });
-      const input = { ...raw, ...handles, variants };
+      const priced = await Promise.all(
+        variants.map(async (variant) => ({
+          ...variant,
+          ...(await storedPrice(tx, {
+            currency: variant.priceCurrency,
+            amountCents: variant.listPriceCents,
+          })),
+        })),
+      );
+      const input = { ...raw, ...handles, variants: priced };
 
       await tx
         .update(products)
@@ -287,6 +308,8 @@ export const updateProduct = writeAction
               sku: variant.sku.toUpperCase(),
               name: variant.name,
               listPriceCents: variant.listPriceCents,
+              priceCurrency: variant.priceCurrency,
+              priceEnteredCents: variant.priceEnteredCents,
               referenceCostCents: variant.referenceCostCents,
               barcode: variant.barcode ?? null,
               attributes: variant.attributes,
@@ -311,6 +334,8 @@ export const updateProduct = writeAction
               sku: variant.sku.toUpperCase(),
               name: variant.name,
               listPriceCents: variant.listPriceCents,
+              priceCurrency: variant.priceCurrency,
+              priceEnteredCents: variant.priceEnteredCents,
               referenceCostCents: variant.referenceCostCents,
               barcode: variant.barcode ?? null,
               attributes: variant.attributes,

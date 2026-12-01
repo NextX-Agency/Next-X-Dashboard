@@ -73,3 +73,20 @@ describe('decimal comma and ambiguous rates (audit 2026-11-30)', () => {
     expect(readRateInput('40')).toEqual({ ok: true, micros: 40_000_000 });
   });
 });
+
+describe('entered-currency sell prices (audit pricing rule)', () => {
+  it('keeps an SRD price fixed while its USD equivalent follows the rate', async () => {
+    const { usdListPrice, otherCurrencyAmount } = await import('@/lib/pricing');
+    expect(usdListPrice({ currency: 'SRD', amountCents: 250_000 }, 38_500_000)).toBe(6494);
+    expect(usdListPrice({ currency: 'SRD', amountCents: 250_000 }, 40_000_000)).toBe(6250);
+    expect(usdListPrice({ currency: 'USD', amountCents: 6500 }, null)).toBe(6500);
+    expect(otherCurrencyAmount({ currency: 'USD', amountCents: 6500 }, 38_500_000)).toEqual({
+      currency: 'SRD',
+      amountCents: 250_250,
+    });
+    expect(
+      otherCurrencyAmount({ currency: 'USD', amountCents: 6500 }, 40_000_000).amountCents,
+    ).toBe(260_000);
+    expect(() => usdListPrice({ currency: 'SRD', amountCents: 100 }, null)).toThrow();
+  });
+});

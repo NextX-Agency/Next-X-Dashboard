@@ -1011,7 +1011,12 @@ export function PosApp({
                       option={sellable.option}
                       image={sellable.image}
                       priceLabel={formatPos(
-                        listPriceIn(sellable.listPriceCents, cart.currency, rate),
+                        listPriceIn(
+                          sellable.listPriceCents,
+                          cart.currency,
+                          rate,
+                          sellable.fixedSrdCents,
+                        ),
                         cart.currency,
                       )}
                       inCart={inCartByKey.get(sellable.key) ?? 0}

@@ -79,7 +79,12 @@ export function VariantSheet({
                 <span className="text-right">
                   <span className="tabular block font-bold text-[16px] text-ink">
                     {formatPos(
-                      listPriceIn(sellable.listPriceCents, currency, rateMicros),
+                      listPriceIn(
+                        sellable.listPriceCents,
+                        currency,
+                        rateMicros,
+                        sellable.fixedSrdCents,
+                      ),
                       currency,
                     )}
                   </span>

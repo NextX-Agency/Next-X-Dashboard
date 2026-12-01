@@ -38,6 +38,8 @@ export type VariantOption = {
   productName: string;
   variantName: string;
   listPriceCents: Cents;
+  /** Set when the sell price is fixed in SRD: that SRD amount (see `lib/pricing.ts`). */
+  fixedSrdCents: Cents | null;
   referenceCostCents: Cents;
   weightGrams: number;
   onHand: number;
@@ -60,6 +62,7 @@ export async function listVariantOptions(): Promise<VariantOption[]> {
     SELECT
       v.id, v.sku, v.name AS variant_name, v.is_active::text AS is_active,
       v.list_price_cents::text, v.reference_cost_cents::text, v.weight_grams::text,
+      CASE WHEN v.price_currency = 'SRD' THEN v.price_entered_cents END::text AS fixed_srd_cents,
       p.name AS product_name,
       COALESCE(s.on_hand, 0)::text     AS on_hand,
       COALESCE(s.value_cents, 0)::text AS value_cents,
@@ -86,6 +89,7 @@ export async function listVariantOptions(): Promise<VariantOption[]> {
       productName: text(row.product_name),
       variantName: text(row.variant_name),
       listPriceCents: num(row.list_price_cents),
+      fixedSrdCents: row.fixed_srd_cents == null ? null : num(row.fixed_srd_cents),
       referenceCostCents: num(row.reference_cost_cents),
       weightGrams: num(row.weight_grams),
       onHand,

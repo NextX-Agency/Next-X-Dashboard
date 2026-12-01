@@ -14,6 +14,7 @@ const variant = (patch: Partial<SaleVariantOption>): SaleVariantOption => ({
   productName: 'Product',
   variantName: 'Standaard',
   listPriceCents: 1000,
+  fixedSrdCents: null,
   referenceCostCents: 0,
   weightGrams: 0,
   onHand: 1,

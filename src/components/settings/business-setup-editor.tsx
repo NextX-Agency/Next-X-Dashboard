@@ -241,6 +241,28 @@ export function BusinessSetupEditor(props: SetupEditorProps) {
             <input
               type="checkbox"
               className="mt-0.5 size-4 accent-accent"
+              checked={draft.catalog.srdPrices}
+              disabled={disabled}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  preset: null,
+                  catalog: { ...current.catalog, srdPrices: event.target.checked },
+                }))
+              }
+            />
+            <span>
+              Sell prices can be typed in SRD as well as USD
+              <span className="block text-[12px] text-ink-4">
+                An SRD price stays fixed in SRD; its USD equivalent follows the exchange rate.
+                Fixed shop price lists are not changed.
+              </span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2 sm:min-h-0">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-accent"
               checked={draft.catalog.quickEntry}
               disabled={disabled}
               onChange={(event) =>

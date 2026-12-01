@@ -120,6 +120,8 @@ export const duplicateProduct = writeAction
             attributes: variant.attributes,
             barcode: null,
             listPriceCents: variant.listPriceCents,
+            priceCurrency: variant.priceCurrency,
+            priceEnteredCents: variant.priceEnteredCents,
             referenceCostCents: variant.referenceCostCents,
             weightGrams: variant.weightGrams,
             isStrategic: variant.isStrategic,

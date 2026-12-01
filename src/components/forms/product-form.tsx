@@ -14,6 +14,9 @@ import { Combobox } from '@/components/ui/combobox';
 import { Field, FieldRow, Input, Select, Textarea } from '@/components/ui/field';
 import { SubmitButton } from '@/components/ui/submit-button';
 import { Surface, SurfaceHeader } from '@/components/ui/surface';
+import { formatRate } from '@/lib/fx';
+import { formatMoney, parseMoney } from '@/lib/money';
+import { otherCurrencyAmount } from '@/lib/pricing';
 import { duplicateProduct } from '@/server/actions/catalog-copy';
 import { createProduct, updateProduct } from '@/server/actions/products';
 import { createBrand, createCategory, createSupplier } from '@/server/actions/reference';
@@ -32,7 +35,9 @@ type VariantRow = {
   id?: string;
   name: string;
   sku: string;
+  /** The sell price as typed, in `priceCurrency`. */
   listPrice: string;
+  priceCurrency: 'USD' | 'SRD';
   referenceCost: string;
   weightGrams: string;
   isStrategic: boolean;
@@ -103,6 +108,7 @@ const blankVariant = (): VariantRow => ({
   name: '',
   sku: '',
   listPrice: '',
+  priceCurrency: 'USD',
   referenceCost: '',
   weightGrams: '0',
   isStrategic: false,
@@ -202,7 +208,10 @@ export function ProductForm({
   categories,
   suppliers,
   brands,
+  rateMicros = null,
 }: {
+  /** The USD → SRD rate in effect, for the price preview. */
+  rateMicros?: number | null;
   /** Omit to render a blank form. */
   initial?: Omit<ProductFormValues, 'faqItems' | 'variants' | 'specs'> & {
     specs: { key: string; value: string }[];
@@ -402,6 +411,7 @@ export function ProductForm({
             name: variant.name,
             sku: variant.sku,
             listPriceCents: variant.listPrice || '0',
+            priceCurrency: variant.priceCurrency,
             referenceCostCents: variant.referenceCost || '0',
             weightGrams: Number(variant.weightGrams || 0),
             isStrategic: variant.isStrategic,
@@ -691,19 +701,46 @@ export function ProductForm({
                   />
                 </Field>
                 <Field
-                  label="Sell (USD)"
+                  label={
+                    catalog.srdPrices || variant.priceCurrency === 'SRD'
+                      ? 'Sell price'
+                      : 'Sell (USD)'
+                  }
                   labelClassName={index > 0 ? 'sm:sr-only' : undefined}
                   htmlFor={`vprice-${index}`}
                 >
-                  <Input
-                    id={`vprice-${index}`}
-                    numeric
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    value={variant.listPrice}
-                    onChange={(event) =>
-                      setVariant(variant.key, { listPrice: event.target.value })
-                    }
+                  <div className="flex gap-1">
+                    {catalog.srdPrices || variant.priceCurrency === 'SRD' ? (
+                      <Select
+                        aria-label="Currency of the sell price"
+                        className="w-[76px] shrink-0"
+                        value={variant.priceCurrency}
+                        onChange={(event) =>
+                          setVariant(variant.key, {
+                            priceCurrency: event.target.value as 'USD' | 'SRD',
+                          })
+                        }
+                      >
+                        <option value="USD">USD</option>
+                        <option value="SRD">SRD</option>
+                      </Select>
+                    ) : null}
+                    <Input
+                      id={`vprice-${index}`}
+                      numeric
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={variant.listPrice}
+                      onChange={(event) =>
+                        setVariant(variant.key, { listPrice: event.target.value })
+                      }
+                    />
+                  </div>
+                  <PricePreview
+                    amount={variant.listPrice}
+                    currency={variant.priceCurrency}
+                    rateMicros={rateMicros}
+                    show={catalog.srdPrices || variant.priceCurrency === 'SRD'}
                   />
                 </Field>
                 {quick ? null : (
@@ -1596,6 +1633,49 @@ export function ProductForm({
       </ActionBar>
     </form>
   );
+}
+
+/**
+ * The sell price in the other currency, and which one is fixed (audit 2026-11-30, #3). Never a
+ * rounded charge: POS rounds SRD to whole dollars at the counter.
+ */
+function PricePreview({
+  amount,
+  currency,
+  rateMicros,
+  show,
+}: {
+  amount: string;
+  currency: 'USD' | 'SRD';
+  rateMicros: number | null;
+  show: boolean;
+}) {
+  if (!show) return null;
+  const cents = parseMoneySafe(amount, currency);
+  if (cents === null || cents <= 0) return null;
+  if (!rateMicros) {
+    return (
+      <p className="mt-1 text-[11.5px] text-warning">
+        No exchange rate yet
+        {currency === 'SRD' ? ': record one before saving an SRD price.' : '.'}
+      </p>
+    );
+  }
+  const other = otherCurrencyAmount({ currency, amountCents: cents }, rateMicros);
+  return (
+    <p className="tabular mt-1 text-[11.5px] text-ink-4">
+      {currency} fixed · ≈ {formatMoney(other.amountCents, other.currency)} at{' '}
+      {formatRate(rateMicros, 2)}
+    </p>
+  );
+}
+
+function parseMoneySafe(value: string, currency: 'USD' | 'SRD'): number | null {
+  try {
+    return value.trim() === '' ? null : parseMoney(value, currency);
+  } catch {
+    return null;
+  }
 }
 
 /** The shop copy: in view by default, folded away under quick entry (still saved either way). */

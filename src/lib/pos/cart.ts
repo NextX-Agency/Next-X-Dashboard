@@ -100,7 +100,13 @@ export function listPriceIn(
   listPriceUsdCents: Cents,
   currency: CurrencyCode,
   rateMicros: RateMicros,
+  /** An SRD-fixed price (see `lib/pricing.ts`): charged as is in SRD, converted live for USD. */
+  fixedSrdCents?: Cents | null,
 ): Cents {
+  if (fixedSrdCents != null && fixedSrdCents > 0) {
+    if (currency === 'SRD') return Math.max(WHOLE, roundForCurrency(fixedSrdCents, 'SRD'));
+    return toBase(fixedSrdCents, rateMicros);
+  }
   if (currency === 'USD') return listPriceUsdCents;
   if (listPriceUsdCents <= 0) return 0;
   // Never round a real price down to nothing.
@@ -109,11 +115,14 @@ export function listPriceIn(
 
 export function unitPriceOf(
   line: Pick<CartLine, 'overrideCents'>,
-  sellable: Pick<Sellable, 'listPriceCents'>,
+  sellable: Pick<Sellable, 'listPriceCents' | 'fixedSrdCents'>,
   currency: CurrencyCode,
   rateMicros: RateMicros,
 ): Cents {
-  return line.overrideCents ?? listPriceIn(sellable.listPriceCents, currency, rateMicros);
+  return (
+    line.overrideCents ??
+    listPriceIn(sellable.listPriceCents, currency, rateMicros, sellable.fixedSrdCents)
+  );
 }
 
 /** Carry an amount from one currency to the other at the rate in force. */

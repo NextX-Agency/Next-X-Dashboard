@@ -19,6 +19,7 @@ import { cn } from '@/lib/cn';
 import { describeIssues } from '@/lib/form-issues';
 import { fromBase, type RateMicros, toBase } from '@/lib/fx';
 import { formatMoney, mulDivRound, parseMoney, toDecimalString } from '@/lib/money';
+import { sellPriceIn } from '@/lib/pricing';
 import { describeReservedConflict, reservedStockConflicts } from '@/lib/reserved-stock';
 import { saleSchema } from '@/lib/schemas';
 import { createCustomer } from '@/server/actions/reference';
@@ -203,11 +204,12 @@ export function SaleForm({
 
   /** The list price of a line in a given currency, as the input shows it. */
   function listPriceFor(line: Line, inCurrency: 'USD' | 'SRD'): string | null {
-    const cents = line.bundleId
-      ? bundleById.get(line.bundleId)?.priceCents
-      : line.variantId
-        ? byId.get(line.variantId)?.listPriceCents
-        : undefined;
+    if (!line.bundleId && line.variantId) {
+      const variant = byId.get(line.variantId);
+      // An SRD-fixed price is offered as its exact SRD amount (see lib/pricing.ts).
+      return variant ? toDecimalString(sellPriceIn(variant, inCurrency, rateMicros)) : null;
+    }
+    const cents = line.bundleId ? bundleById.get(line.bundleId)?.priceCents : undefined;
     if (cents === undefined) return null;
     return toDecimalString(inCurrency === 'SRD' ? fromBase(cents, rateMicros) : cents);
   }
@@ -282,7 +284,7 @@ export function SaleForm({
       patch = {
         bundleId: null,
         variantId: chosen.id,
-        unitPrice: toPrice(chosen.listPriceCents),
+        unitPrice: toDecimalString(sellPriceIn(chosen, currency, rateMicros)),
       };
     }
 

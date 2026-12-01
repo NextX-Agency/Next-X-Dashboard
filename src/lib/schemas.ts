@@ -207,7 +207,9 @@ export const variantSchema = z.object({
   name: shortText,
   /** Blank: generated on the server when Business setup allows it, kept as is for an existing variant. */
   sku: z.string().trim().max(64).default(''),
+  /** The sell price as typed, in `priceCurrency` (USD unless the business prices in SRD too). */
   listPriceCents: moneyInput,
+  priceCurrency: z.enum(['USD', 'SRD']).default('USD'),
   referenceCostCents: moneyInput,
   weightGrams: z.coerce.number().int().min(0).max(10_000_000).default(0),
   isStrategic: z.boolean().default(false),

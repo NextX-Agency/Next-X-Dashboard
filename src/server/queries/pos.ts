@@ -48,6 +48,7 @@ export async function getPosCatalog(): Promise<Sellable[]> {
       model: variant.modelNumber,
       attributes: Object.values(variant.attributes),
       listPriceCents: variant.listPriceCents,
+      fixedSrdCents: variant.fixedSrdCents,
       onHand: variant.onHand,
       reserved: variant.reserved,
       valueCents: variant.valueCents,

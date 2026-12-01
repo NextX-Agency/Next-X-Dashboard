@@ -32,6 +32,7 @@ import {
 } from '../services/posting';
 import { rateForRecord, rateOn } from '../services/rates';
 import { assertToolEnabled } from '../services/tool-guard';
+import { repriceSrdVariants } from '../services/variant-pricing';
 import { ActionError, ownerAction, writeAction } from './client';
 
 /** A second identical submit inside this window is a double click or a retry,
@@ -740,6 +741,9 @@ export const createFxRate = ownerAction
         note: input.note ?? null,
         createdById: ctx.member.id,
       });
+
+      // SRD-priced options keep their SRD amount; their USD list price follows the rate in effect.
+      await repriceSrdVariants(tx);
 
       await logActivity(tx, {
         memberId: ctx.member.id,

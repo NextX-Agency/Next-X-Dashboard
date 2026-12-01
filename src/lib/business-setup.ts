@@ -253,9 +253,15 @@ export const catalogSetupSchema = z.object({
   skuRequired: z.boolean().default(true),
   /** Name, category and sell price first; supplier, cost, weight and shop copy under Advanced. */
   quickEntry: z.boolean().default(false),
+  /** Staff may type a sell price in SRD as well as USD (the SRD amount then stays fixed). */
+  srdPrices: z.boolean().default(false),
 });
 export type CatalogSetup = z.infer<typeof catalogSetupSchema>;
-export const DEFAULT_CATALOG_SETUP: CatalogSetup = { skuRequired: true, quickEntry: false };
+export const DEFAULT_CATALOG_SETUP: CatalogSetup = {
+  skuRequired: true,
+  quickEntry: false,
+  srdPrices: false,
+};
 
 export const businessSetupValuesSchema = z.object({
   /** The preset this setup started from, for the record only; the values below are what apply. */
@@ -357,7 +363,7 @@ export const PRESETS: Preset[] = [
     values: {
       preset: 'nextx-audio',
       tools: {},
-      catalog: { skuRequired: false, quickEntry: true },
+      catalog: { skuRequired: false, quickEntry: true, srdPrices: true },
       primaryAction: 'quick-sale',
       shortcuts: [
         'quick-sale',
@@ -376,7 +382,7 @@ export const PRESETS: Preset[] = [
       'A single-shop retailer: selling, products and stock first, with a typed SKU on every option. Quote requests, commissions and owner equity are hidden from daily menus.',
     values: {
       preset: 'general-retail',
-      catalog: { skuRequired: true, quickEntry: false },
+      catalog: { skuRequired: true, quickEntry: false, srdPrices: false },
       tools: {
         quotes: 'hidden',
         commissions: 'hidden',
@@ -450,6 +456,14 @@ export function describeSetupChanges(
       label: 'Add product form',
       from: before.catalog.quickEntry ? 'Quick entry' : 'Every field in view',
       to: after.catalog.quickEntry ? 'Quick entry' : 'Every field in view',
+    });
+  }
+  if (before.catalog.srdPrices !== after.catalog.srdPrices) {
+    changes.push({
+      label: 'Sell prices',
+      from: before.catalog.srdPrices ? 'USD or SRD' : 'USD only',
+      to: after.catalog.srdPrices ? 'USD or SRD' : 'USD only',
+      note: 'Existing prices keep their currency and amount.',
     });
   }
   if (before.primaryAction !== after.primaryAction) {

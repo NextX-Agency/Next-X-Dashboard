@@ -33,6 +33,7 @@ import type { RawSearchParams } from '@/lib/list-params';
 import { toDecimalString } from '@/lib/money';
 import type { WarrantyState } from '@/lib/warranty';
 import type { ProductVariantLite } from '@/server/queries/lists';
+import { getLiveRate } from '@/server/queries/overview';
 import {
   listBrandOptions,
   listCategoryOptions,
@@ -124,6 +125,7 @@ async function Loader({
     overview,
     movements,
     stockLocations,
+    liveRate,
   ] = await Promise.all([
     listProductRelationships(id),
     listProductRelationshipOptions(id),
@@ -145,6 +147,7 @@ async function Loader({
       page: Number(first(raw.mpage)) || 1,
     }),
     listLocationOptions(),
+    getLiveRate(),
   ]);
 
   // The warranty months comes from the product itself, so this has to wait
@@ -345,6 +348,7 @@ async function Loader({
             suppliers={suppliers}
             brands={brands}
             initial={formValues(product)}
+            rateMicros={liveRate?.rateMicros ?? null}
           />
         </CollapsibleCard>
 
@@ -416,7 +420,13 @@ function formValues(product: ProductDetail): ComponentProps<typeof ProductForm>[
       id: variant.id,
       name: variant.name,
       sku: variant.sku,
-      listPrice: toDecimalString(variant.listPriceCents),
+      // An SRD-priced option is edited as the SRD amount that was typed, never its converted USD.
+      listPrice: toDecimalString(
+        variant.priceCurrency === 'SRD' && variant.priceEnteredCents !== null
+          ? variant.priceEnteredCents
+          : variant.listPriceCents,
+      ),
+      priceCurrency: variant.priceCurrency,
       referenceCost: toDecimalString(variant.referenceCostCents),
       weightGrams: String(variant.weightGrams),
       isStrategic: variant.isStrategic,
