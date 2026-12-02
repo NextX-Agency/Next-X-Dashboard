@@ -3,6 +3,8 @@
 import { createContext, type ReactNode, use } from 'react';
 import {
   type BusinessSetupValues,
+  DEFAULT_CATALOG_SETUP,
+  DEFAULT_PRIMARY_ACTION,
   isToolShown,
   toolForPath,
   toolState,
@@ -28,8 +30,8 @@ export function SetupProvider({
 const FALLBACK: BusinessSetupValues = {
   preset: null,
   tools: {},
-  catalog: { skuRequired: true, quickEntry: false, srdPrices: false, optionAttributes: [] },
-  primaryAction: 'new-purchase-order',
+  catalog: DEFAULT_CATALOG_SETUP,
+  primaryAction: DEFAULT_PRIMARY_ACTION,
   shortcuts: [],
 };
 

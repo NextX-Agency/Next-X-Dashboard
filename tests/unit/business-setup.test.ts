@@ -54,10 +54,18 @@ describe('overview from the setup', () => {
   it('drops shortcuts and the main action for tools that are not shown', () => {
     const values = {
       ...setupValues(parseBusinessSetup({})),
-      tools: { purchaseOrders: 'hidden' as const, expenses: 'hidden' as const },
+      tools: { pos: 'hidden' as const, orders: 'hidden' as const },
     };
     expect(primaryAction(values)).toBeNull();
-    expect(visibleShortcuts(values).map((s) => s.id)).not.toContain('log-expense');
+    expect(visibleShortcuts(values).map((s) => s.id)).not.toContain('orders');
+  });
+
+  it('defaults to NextX Audio: counter first, SKU optional, SRD prices', () => {
+    const setup = parseBusinessSetup({});
+    expect(setupValues(setup)).toMatchObject({
+      ...presetById('nextx-audio').values,
+      preset: null,
+    });
   });
 
   it('NextX Audio puts the counter first and changes no tool state', () => {

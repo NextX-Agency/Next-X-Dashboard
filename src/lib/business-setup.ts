@@ -16,8 +16,8 @@ import { z } from 'zod';
  *   jobs). History stays readable and exports keep working. Only tools whose new-work entry points are
  *   all guarded can be disabled; everything else can only be hidden.
  *
- * An empty stored setup means "the application default": every tool shown and the original Overview,
- * so an existing installation looks exactly as before until an owner applies a change.
+ * An empty stored setup means "the application default": every tool shown, with NextX Audio's
+ * Overview and product entry, since this installation is NextX Audio's.
  */
 
 export const TOOL_STATES = ['shown', 'hidden', 'disabled'] as const;
@@ -225,16 +225,16 @@ export function shortcutDefinition(id: ShortcutId): ShortcutDefinition {
   return SHORTCUT_BY_ID.get(id) as ShortcutDefinition;
 }
 
-/** The Overview as it was before Business setup existed. */
+/** This installation is NextX Audio's: counter and pickup first (the NextX Audio preset). */
 export const DEFAULT_SHORTCUTS: ShortcutId[] = [
   'quick-sale',
-  'full-sale',
-  'count-stock',
-  'log-expense',
   'orders',
   'products',
+  'add-product',
+  'count-stock',
+  'inventory',
 ];
-export const DEFAULT_PRIMARY_ACTION: ShortcutId = 'new-purchase-order';
+export const DEFAULT_PRIMARY_ACTION: ShortcutId = 'quick-sale';
 export const MAX_SHORTCUTS = 6;
 
 /* ── The stored setup ───────────────────────────────────────────────────── */
@@ -245,16 +245,16 @@ export type PresetId = (typeof PRESET_IDS)[number];
 const toolsSchema = z.partialRecord(z.enum(TOOL_IDS), z.enum(TOOL_STATES));
 
 /**
- * How products are entered (audit 2026-11-30, #6). Defaults keep the original form: every option
- * needs a typed SKU and every field is in view.
+ * How products are entered (audit 2026-11-30, #6). Defaults are NextX Audio's: SKU optional, quick
+ * entry, USD or SRD prices, audio option fields.
  */
 export const catalogSetupSchema = z.object({
   /** When false, a blank SKU is generated on the server (and kept stable afterwards). */
-  skuRequired: z.boolean().default(true),
+  skuRequired: z.boolean().default(false),
   /** Name, category and sell price first; supplier, cost, weight and shop copy under Advanced. */
-  quickEntry: z.boolean().default(false),
+  quickEntry: z.boolean().default(true),
   /** Staff may type a sell price in SRD as well as USD (the SRD amount then stays fixed). */
-  srdPrices: z.boolean().default(false),
+  srdPrices: z.boolean().default(true),
   /**
    * Named fields on every product option, stored as option attributes and searched at the counter:
    * connector and tuning for audio, size and colour for apparel. Empty keeps the free-form list.
@@ -262,15 +262,15 @@ export const catalogSetupSchema = z.object({
   optionAttributes: z
     .array(z.string().trim().min(1).max(40))
     .max(8)
-    .default([])
+    .default(['Connector', 'Tuning', 'Microphone', 'Cable length'])
     .transform((names) => [...new Set(names)]),
 });
 export type CatalogSetup = z.infer<typeof catalogSetupSchema>;
 export const DEFAULT_CATALOG_SETUP: CatalogSetup = {
-  skuRequired: true,
-  quickEntry: false,
-  srdPrices: false,
-  optionAttributes: [],
+  skuRequired: false,
+  quickEntry: true,
+  srdPrices: true,
+  optionAttributes: ['Connector', 'Tuning', 'Microphone', 'Cable length'],
 };
 
 export const businessSetupValuesSchema = z.object({
@@ -373,21 +373,9 @@ export const PRESETS: Preset[] = [
     values: {
       preset: 'nextx-audio',
       tools: {},
-      catalog: {
-        skuRequired: false,
-        quickEntry: true,
-        srdPrices: true,
-        optionAttributes: ['Connector', 'Tuning', 'Microphone', 'Cable length'],
-      },
-      primaryAction: 'quick-sale',
-      shortcuts: [
-        'quick-sale',
-        'orders',
-        'products',
-        'add-product',
-        'count-stock',
-        'inventory',
-      ],
+      catalog: DEFAULT_CATALOG_SETUP,
+      primaryAction: DEFAULT_PRIMARY_ACTION,
+      shortcuts: DEFAULT_SHORTCUTS,
     },
   },
   {

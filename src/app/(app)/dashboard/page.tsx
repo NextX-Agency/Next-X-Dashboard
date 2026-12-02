@@ -84,10 +84,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
         }
       />
 
-      {/* On a phone the order is: what needs attention, the position, then the quick jobs. A
-          business that has chosen its shortcuts in Business setup gets them first instead. */}
+      {/* On a phone the counter jobs come first, then what needs attention, then the position. */}
       <div className="flex flex-col gap-3 md:gap-4">
-        <div className={setup.preset ? 'max-md:-order-4' : 'max-md:-order-1'}>
+        <div className="max-md:-order-4">
           <QuickActions shortcuts={shortcuts} />
         </div>
 

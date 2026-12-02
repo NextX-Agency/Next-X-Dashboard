@@ -9,7 +9,7 @@ import { db } from '../db/client';
  * owner turns off must stop accepting work on the very next action.
  *
  * An unreadable or missing value is the application default (every tool shown), so a database
- * that has not had the column added yet keeps the dashboard working exactly as before.
+ * that has not had the column added yet keeps the dashboard working.
  */
 export const getBusinessSetup = cache(async (): Promise<StoredBusinessSetup> => {
   if (!isDatabaseConfigured()) return parseBusinessSetup({});

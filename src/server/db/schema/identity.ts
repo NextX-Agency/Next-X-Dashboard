@@ -120,8 +120,7 @@ export const settings = pgTable(
        Which tools this business shows, hides or turns off, the Overview's
        main action and shortcuts, and the last few setups for undo. Validated
        by `parseBusinessSetup` on every read; an empty object is the
-       application default, so an existing installation keeps its current
-       dashboard until an owner applies a change. */
+       application default (NextX Audio's setup, every tool shown). */
     businessSetup: jsonb().$type<Record<string, unknown>>().notNull().default({}),
 
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
