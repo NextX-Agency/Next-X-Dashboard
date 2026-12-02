@@ -1166,6 +1166,13 @@ export function PosApp({
                 }}
                 onPay={() => void pay()}
                 onPayOverride={() => void pay(true)}
+                hasRate={hasRate}
+                onCurrency={(next) => {
+                  // An amount typed in the old currency means nothing in the new one.
+                  setReceived('');
+                  setPayError(null);
+                  changeCurrency(next);
+                }}
               />
             ) : doneSale ? (
               <DoneView

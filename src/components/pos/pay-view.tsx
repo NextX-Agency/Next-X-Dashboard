@@ -16,6 +16,7 @@ import type { SaleError } from '@/lib/pos/errors';
 import { formatPos } from '@/lib/pos/format';
 import { roundUpAmounts, type SettlePlan, WALLET_KIND_LABEL } from '@/lib/pos/payment';
 import type { PosCustomer } from '@/lib/pos/types';
+import { CurrencySwitch } from './cart-view';
 
 const KIND_ICON: Record<string, typeof Wallet> = {
   cash: Banknote,
@@ -51,8 +52,13 @@ export function PayView({
   onBack,
   onPay,
   onPayOverride,
+  hasRate,
+  onCurrency,
 }: {
   currency: CurrencyCode;
+  hasRate: boolean;
+  /** The customer can still choose to pay in the other currency at this point. */
+  onCurrency: (currency: CurrencyCode) => void;
   dueCents: number;
   customer: PosCustomer | null;
   wallets: PayWallet[];
@@ -117,6 +123,9 @@ export function PayView({
           <p className="mt-0.5 text-[13px] text-ink-3">
             {customer ? customer.name : 'Walk-in customer'}
           </p>
+          <div className="mt-2.5 flex justify-center">
+            <CurrencySwitch currency={currency} hasRate={hasRate} onCurrency={onCurrency} />
+          </div>
         </div>
 
         <fieldset className="mt-4">

@@ -31,6 +31,38 @@ const iconButton =
 
 /* ── One line ────────────────────────────────────────────────────────────── */
 
+/** SRD or USD for the whole sale; SRD needs a recorded rate. Shown in the cart and at payment. */
+export function CurrencySwitch({
+  currency,
+  hasRate,
+  onCurrency,
+}: {
+  currency: CurrencyCode;
+  hasRate: boolean;
+  onCurrency: (currency: CurrencyCode) => void;
+}) {
+  return (
+    <fieldset className="inline-flex rounded-control border border-line bg-raised p-0.5">
+      <legend className="sr-only">Sale currency</legend>
+      {(['SRD', 'USD'] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={currency === option}
+          disabled={option === 'SRD' && !hasRate}
+          onClick={() => onCurrency(option)}
+          className={cn(
+            'h-11 min-w-16 rounded-[6px] px-3 font-medium text-[14px] transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40',
+            currency === option ? 'bg-accent text-accent-fg' : 'text-ink-2 hover:bg-hover',
+          )}
+        >
+          {option}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 function QuantityControl({
   name,
   value,
@@ -557,26 +589,7 @@ export function CartView({
           </button>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <fieldset className="inline-flex rounded-control border border-line bg-raised p-0.5">
-              <legend className="sr-only">Sale currency</legend>
-              {(['SRD', 'USD'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={currency === option}
-                  disabled={option === 'SRD' && !hasRate}
-                  onClick={() => onCurrency(option)}
-                  className={cn(
-                    'h-11 min-w-16 rounded-[6px] px-3 font-medium text-[14px] transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40',
-                    currency === option
-                      ? 'bg-accent text-accent-fg'
-                      : 'text-ink-2 hover:bg-hover',
-                  )}
-                >
-                  {option}
-                </button>
-              ))}
-            </fieldset>
+            <CurrencySwitch currency={currency} hasRate={hasRate} onCurrency={onCurrency} />
             <p
               className={cn(
                 'min-w-0 flex-1 text-[12px]',
