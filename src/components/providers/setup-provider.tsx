@@ -9,6 +9,7 @@ import {
   toolForPath,
   toolState,
 } from '@/lib/business-setup';
+import type { RateMicros } from '@/lib/fx';
 
 /**
  * The business's saved setup, for the shell's client components: sidebar, phone tabs, command
@@ -64,4 +65,21 @@ export function BrandProvider({ brand, children }: { brand: Brand; children: Rea
 
 export function useBrand(): Brand | null {
   return use(BrandContext);
+}
+
+/** The USD → SRD rate in effect now (the one the top bar shows), or null when none is recorded. */
+const RateContext = createContext<RateMicros | null>(null);
+
+export function RateProvider({
+  rate,
+  children,
+}: {
+  rate: RateMicros | null;
+  children: ReactNode;
+}) {
+  return <RateContext value={rate}>{children}</RateContext>;
+}
+
+export function useLiveRate(): RateMicros | null {
+  return use(RateContext);
 }

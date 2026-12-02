@@ -50,6 +50,8 @@ export type ProductVariantLite = {
   isActive: boolean;
   /** Selling list price in USD cents. */
   priceCents: Cents;
+  /** An SRD-fixed sell price, charged as entered in SRD (see `lib/pricing.ts`); null when priced in USD. */
+  fixedSrdCents?: Cents | null;
   /** What a unit costs: landed average while stock is on hand, else the supplier list cost. */
   unitCostCents: number | null;
   onHand: number;
@@ -348,6 +350,7 @@ export async function listVariantLites(
   const rows = await db.execute<Record<string, string | null>>(sql`
     SELECT v.id, v.product_id, v.name, v.sku, v.is_active::text AS is_active,
            v.list_price_cents::text, v.reference_cost_cents::text,
+           CASE WHEN v.price_currency = 'SRD' THEN v.price_entered_cents END::text AS fixed_srd_cents,
            COALESCE(s.quantity, 0)::text AS on_hand, COALESCE(s.value_cents, 0)::text AS value_cents
       FROM product_variants v
       LEFT JOIN (
@@ -371,6 +374,7 @@ export async function listVariantLites(
       sku: text(row.sku),
       isActive: bool(row.is_active),
       priceCents: num(row.list_price_cents),
+      fixedSrdCents: row.fixed_srd_cents == null ? null : num(row.fixed_srd_cents),
       unitCostCents:
         onHand > 0 && valueCents > 0
           ? valueCents / onHand

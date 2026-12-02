@@ -8,12 +8,15 @@ import { toast } from 'sonner';
 import { QuickPanel } from '@/components/catalog/quick-panel';
 import { useCatalogUndo } from '@/components/catalog/use-undo';
 import { useMember } from '@/components/providers/member-provider';
+import { useLiveRate } from '@/components/providers/setup-provider';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/field';
 import { SubmitButton } from '@/components/ui/submit-button';
 import { formatMarginPercent, marginBasisPoints } from '@/lib/catalog-quality';
 import { cn } from '@/lib/cn';
 import { formatMoney, parseMoney, toDecimalString } from '@/lib/money';
+import { listPriceIn } from '@/lib/pos/cart';
+import { formatPos } from '@/lib/pos/format';
 import { MAX_COUNTED, parseCounted } from '@/lib/stock-count';
 import { setVariantPrices } from '@/server/actions/catalog-bulk';
 import { submitStockCount } from '@/server/actions/stock-count';
@@ -61,6 +64,7 @@ export function InlinePrice({
   asButton?: { label: React.ReactNode; className: string };
 }) {
   const canEdit = useMember().role !== 'viewer';
+  const rate = useLiveRate();
   const router = useRouter();
   const offerUndo = useCatalogUndo();
   const formId = useId();
@@ -101,16 +105,32 @@ export function InlinePrice({
 
   if (active.length === 0) return asButton ? null : <span className="text-ink-4">—</span>;
 
+  // What the counter charges in SRD for the cheapest option: the same rule as Quick sale. A price
+  // just typed here is fixed in USD again, so its SRD figure follows the rate.
+  const cheapest = active.find((variant) => current(variant) === low);
+  const srd =
+    rate && cheapest
+      ? listPriceIn(
+          low,
+          'SRD',
+          rate,
+          cheapest.id in overrides ? null : (cheapest.fixedSrdCents ?? null),
+        )
+      : null;
+
   const label = (
-    <span className="inline-flex items-center gap-1">
-      {active.length > 1 && low !== high ? <span className="text-ink-4">From </span> : null}
-      <span className="text-ink">{formatMoney(low)}</span>
-      {canEdit ? (
-        <Pencil
-          aria-hidden="true"
-          className="size-3 text-ink-4 opacity-60 transition-opacity group-hover:opacity-100"
-        />
-      ) : null}
+    <span className="inline-flex flex-col items-start">
+      <span className="inline-flex items-center gap-1">
+        {active.length > 1 && low !== high ? <span className="text-ink-4">From </span> : null}
+        <span className="text-ink">{formatMoney(low)}</span>
+        {canEdit ? (
+          <Pencil
+            aria-hidden="true"
+            className="size-3 text-ink-4 opacity-60 transition-opacity group-hover:opacity-100"
+          />
+        ) : null}
+      </span>
+      {srd ? <span className="text-[11px] text-ink-3">{formatPos(srd, 'SRD')}</span> : null}
     </span>
   );
 

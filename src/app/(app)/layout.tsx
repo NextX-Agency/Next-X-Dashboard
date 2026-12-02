@@ -2,7 +2,11 @@ import type { Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { MemberProvider } from '@/components/providers/member-provider';
-import { BrandProvider, SetupProvider } from '@/components/providers/setup-provider';
+import {
+  BrandProvider,
+  RateProvider,
+  SetupProvider,
+} from '@/components/providers/setup-provider';
 import { MobileNavProvider, TabBar } from '@/components/shell/mobile-nav';
 import { ScrollChrome } from '@/components/shell/scroll-chrome';
 import { SetupBanner } from '@/components/shell/setup-banner';
@@ -85,42 +89,44 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <MemberProvider member={currentMember}>
       <SetupProvider setup={setupValues(setup)}>
         <BrandProvider brand={brand}>
-          <MobileNavProvider>
-            <ScrollChrome />
-            <a
-              href="#main"
-              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
-            >
-              Skip to content
-            </a>
-            <div
-              lang="en"
-              className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
-            >
-              <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
-                <Sidebar />
-              </aside>
+          <RateProvider rate={rate?.micros ?? null}>
+            <MobileNavProvider>
+              <ScrollChrome />
+              <a
+                href="#main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-control focus:bg-raised focus:px-3 focus:py-2 focus:text-[13px] focus:text-ink focus:shadow-overlay"
+              >
+                Skip to content
+              </a>
+              <div
+                lang="en"
+                className="app-shell min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
+              >
+                <aside className="sticky top-0 hidden h-dvh border-line border-r bg-raised lg:block">
+                  <Sidebar />
+                </aside>
 
-              <div className="flex min-w-0 flex-col">
-                <Topbar
-                  member={currentMember}
-                  notifications={notificationItems}
-                  unreadCount={unreadNotificationCount}
-                  rate={rate}
-                />
-                <SetupBanner />
-                <ToolNotice />
-                <main
-                  id="main"
-                  tabIndex={-1}
-                  className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
-                >
-                  {children}
-                </main>
+                <div className="flex min-w-0 flex-col">
+                  <Topbar
+                    member={currentMember}
+                    notifications={notificationItems}
+                    unreadCount={unreadNotificationCount}
+                    rate={rate}
+                  />
+                  <SetupBanner />
+                  <ToolNotice />
+                  <main
+                    id="main"
+                    tabIndex={-1}
+                    className="flex-1 pt-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(var(--tabbar-h)+1.5rem)] pl-[max(1rem,env(safe-area-inset-left))] lg:px-6 lg:py-6"
+                  >
+                    {children}
+                  </main>
+                </div>
+                <TabBar />
               </div>
-              <TabBar />
-            </div>
-          </MobileNavProvider>
+            </MobileNavProvider>
+          </RateProvider>
         </BrandProvider>
       </SetupProvider>
     </MemberProvider>
