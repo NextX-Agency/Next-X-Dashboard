@@ -238,7 +238,8 @@ export function OrderNextStep({
               className="flex flex-wrap items-baseline gap-x-3 px-3 py-2 text-[13px]"
             >
               <span className="tabular font-semibold text-ink">{line.quantity} ×</span>
-              <span className="min-w-0 flex-1 text-ink">
+              {/* A real basis lets the location wrap below on a phone instead of squeezing the name. */}
+              <span className="min-w-0 flex-[1_1_10rem] text-ink">
                 {line.label}
                 <span className="tabular block text-[11.5px] text-ink-4">{line.sku}</span>
               </span>
