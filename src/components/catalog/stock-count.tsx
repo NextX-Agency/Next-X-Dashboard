@@ -760,7 +760,22 @@ export function StockCount({
                             ? `${describeDifference(difference)}: ${difference} more than the books say.`
                             : `${describeDifference(difference)}: ${-difference} fewer than the books say.`}
                   </p>
-                ) : (
+                ) : null}
+                {mode === 'count' && line.counted.trim() === '' && variant.expected > 0 ? (
+                  // Most counts confirm the books: one tap instead of typing the number.
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() =>
+                      setLine(variant.variantId, { counted: String(variant.expected) })
+                    }
+                  >
+                    Matches the books ({variant.expected})
+                  </Button>
+                ) : null}
+                {mode === 'count' ? null : (
                   <div className="mt-3">
                     <label
                       htmlFor={`${formId}-cost-${variant.variantId}`}
