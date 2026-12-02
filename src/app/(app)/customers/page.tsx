@@ -205,21 +205,32 @@ async function CustomersTable({ searchParams }: { searchParams: Promise<RawSearc
               <MobileRowHeader>
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] text-ink">{row.name}</span>
-                  <span className="block truncate text-[12px] text-ink-3">
-                    {row.phone ?? row.email ?? '—'}
-                  </span>
+                  {row.phone || row.email ? (
+                    <span className="block truncate text-[12px] text-ink-3">
+                      {row.phone ?? row.email}
+                    </span>
+                  ) : null}
                 </span>
                 <Money cents={row.spentCents} size="sm" className="shrink-0" />
               </MobileRowHeader>
+              {/* Only facts that exist: a new customer is one line, not a grid of dashes. */}
               <MobileRowMeta>
-                <MobileRowMetaItem label="City">{row.city ?? '—'}</MobileRowMetaItem>
-                <MobileRowMetaItem label="Orders">{row.orderCount}</MobileRowMetaItem>
-                <MobileRowMetaItem label="Gross earned">
-                  <Money cents={row.grossCents} size="sm" tone="flow" />
-                </MobileRowMetaItem>
-                <MobileRowMetaItem label="Last order">
-                  {formatRelative(row.lastOrderAt)}
-                </MobileRowMetaItem>
+                {row.city ? (
+                  <MobileRowMetaItem label="City">{row.city}</MobileRowMetaItem>
+                ) : null}
+                {row.orderCount > 0 ? (
+                  <>
+                    <MobileRowMetaItem label="Orders">{row.orderCount}</MobileRowMetaItem>
+                    <MobileRowMetaItem label="Gross earned">
+                      <Money cents={row.grossCents} size="sm" tone="flow" />
+                    </MobileRowMetaItem>
+                    <MobileRowMetaItem label="Last order">
+                      {formatRelative(row.lastOrderAt)}
+                    </MobileRowMetaItem>
+                  </>
+                ) : (
+                  <MobileRowMetaItem label="Completed sales">None yet</MobileRowMetaItem>
+                )}
               </MobileRowMeta>
             </Link>
             <MobileRowActions>
