@@ -37,6 +37,7 @@ import {
   TR,
 } from '@/components/ui/table';
 import { formatDate } from '@/lib/format';
+import type { CurrencyCode } from '@/lib/money';
 import { parseListParams, type RawSearchParams, saleQuerySchema } from '@/lib/list-params';
 import { PAYMENT_LABELS, type PaymentBadgeCode } from '@/lib/payment-status';
 import { listSales } from '@/server/queries/lists';
@@ -282,6 +283,16 @@ async function SalesTable({ searchParams }: { searchParams: Promise<RawSearchPar
                   </TD>
                   <TD numeric>
                     <Money cents={row.totalUsdCents} size="sm" />
+                    {row.currency !== 'USD' ? (
+                      <span className="block text-[11px]">
+                        <Money
+                          cents={row.totalCents}
+                          currency={row.currency as CurrencyCode}
+                          size="sm"
+                          tone="muted"
+                        />
+                      </span>
+                    ) : null}
                   </TD>
                   {/* A draft has booked no cost of goods yet, so its margin would read 100%. */}
                   <TD numeric>
@@ -397,8 +408,17 @@ async function SalesTable({ searchParams }: { searchParams: Promise<RawSearchPar
               ) : null}
               <MobileRowMeta>
                 <MobileRowMetaItem label="Units">{row.unitCount}</MobileRowMetaItem>
-                <MobileRowMetaItem label="Revenue">
-                  <Money cents={row.totalUsdCents} size="sm" />
+                <MobileRowMetaItem label="Total">
+                  <Money
+                    cents={row.totalCents}
+                    currency={row.currency as CurrencyCode}
+                    size="sm"
+                  />
+                  {row.currency !== 'USD' ? (
+                    <span className="block text-[11px]">
+                      <Money cents={row.totalUsdCents} size="sm" tone="muted" />
+                    </span>
+                  ) : null}
                 </MobileRowMetaItem>
                 <MobileRowMetaItem label="Gross">
                   {row.status === 'draft' ? (
