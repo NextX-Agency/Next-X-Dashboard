@@ -22,6 +22,7 @@ import { defaultUnitPrice } from '@/lib/line-price';
 import { formatMoney, parseMoney } from '@/lib/money';
 import { orderSchema } from '@/lib/schemas';
 import { createOrder } from '@/server/actions/orders';
+import { createCustomer } from '@/server/actions/reference';
 import type { LocationOption, Option, SaleVariantOption } from '@/server/queries/pickers';
 import { LineProduct } from './line-product';
 import { QuantityStepper } from './quantity-stepper';
@@ -58,6 +59,8 @@ export function OrderForm({
 }) {
   const router = useRouter();
   const [customerId, setCustomerId] = useState<string | null>(null);
+  // A WhatsApp or phone customer is often new: they can be added from the picker.
+  const [customerList, setCustomerList] = useState(customers);
   const [orderDate, setOrderDate] = useState(today());
   const [source, setSource] = useState<OrderSource>(initialSource);
   const [currency, setCurrency] = useState<'USD' | 'SRD'>('USD');
@@ -146,7 +149,21 @@ export function OrderForm({
     );
     setCurrency(next);
   }
-  const customerOptions: ComboboxOption[] = customers.map((customer) => ({
+  const createInlineCustomer = useAction(createCustomer, {
+    onSuccess({ data }) {
+      if (!data) return;
+      setCustomerList((current) => [
+        ...current,
+        { id: data.id, label: data.name, hint: data.code },
+      ]);
+      setCustomerId(data.id);
+      toast.success(`Customer ${data.name} created`);
+    },
+    onError() {
+      toast.error('Could not create that customer');
+    },
+  });
+  const customerOptions: ComboboxOption[] = customerList.map((customer) => ({
     value: customer.id,
     label: customer.label,
     hint: customer.hint ?? undefined,
@@ -307,6 +324,8 @@ export function OrderForm({
                 placeholder="Walk-in customer"
                 searchPlaceholder="Search customers"
                 emptyLabel="No customers match."
+                createLabel="Add customer"
+                onCreate={(name) => createInlineCustomer.execute({ name })}
               />
             </Field>
             <FieldRow>
