@@ -4,20 +4,24 @@ import { ChevronDown } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useShowsHref } from '@/components/providers/setup-provider';
 import { cn } from '@/lib/cn';
-import { isGroupOpen, type NavToggles, revealCurrentGroup } from '@/lib/nav-toggle';
+import {
+  isGroupOpen,
+  NAV_TOGGLES_STORAGE_KEY,
+  type NavToggles,
+  parseNavToggles,
+  revealCurrentGroup,
+} from '@/lib/nav-toggle';
 import { activeNavGroup, activeNavItem, NAVIGATION } from '@/lib/navigation';
 import { BusinessWordmark } from './business-wordmark';
 
 /**
- * Primary navigation: eight groups, with the group you are in held open.
- *
- * The earlier flat list showed 27 links at once, all at the same volume. Here a screen shows the group
- * names and one open group, so the page you need is a glance away. A group you open by hand stays open
- * until you close it; after navigating, the group holding the new page always opens, even if it was
- * closed by hand earlier. The current page is a solid pill, the only filled element in the rail.
+ * Primary navigation: eight groups. Sell, Products, Stock and Money start open, as the daily groups
+ * did in the old dashboard, and the group you are in is always open. A group you open or close by
+ * hand stays that way on this device; after navigating, the group holding the new page always opens,
+ * even if it was closed by hand earlier. The current page is a solid pill, the only filled element in the rail.
  */
 export function Sidebar({
   className,
@@ -41,8 +45,27 @@ export function Sidebar({
     ...group,
     items: group.items.filter((item) => item === currentItem || shows(item.href)),
   })).filter((group) => group.items.length > 0);
-  // Groups the user has toggled by hand; anything absent follows the current page.
+  // Groups the user has toggled by hand, remembered on this device; anything absent uses the default.
   const [toggled, setToggled] = useState<NavToggles>({});
+  // Read after mount so the server render and the first client render agree. The current page's
+  // group stays open even if it was saved closed.
+  useEffect(() => {
+    try {
+      const saved = parseNavToggles(localStorage.getItem(NAV_TOGGLES_STORAGE_KEY));
+      setToggled((state) => revealCurrentGroup({ ...saved, ...state }, currentGroup));
+    } catch {
+      // Storage blocked (private mode): the defaults still work.
+    }
+  }, [currentGroup]);
+  const toggleGroup = (id: string, open: boolean) => {
+    const next = { ...toggled, [id]: !open };
+    setToggled(next);
+    try {
+      localStorage.setItem(NAV_TOGGLES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Not remembered on this device; the toggle still applies.
+    }
+  };
   // On a route change, forget a manual "closed" on the destination's group (derived-state update
   // during render, so the active link is visible on the very first paint).
   const [seenPath, setSeenPath] = useState(pathname);
@@ -108,7 +131,7 @@ export function Sidebar({
                 type="button"
                 aria-expanded={open}
                 aria-controls={`nav-${group.id}`}
-                onClick={() => setToggled((state) => ({ ...state, [group.id]: !open }))}
+                onClick={() => toggleGroup(group.id, open)}
                 className={cn(
                   'flex h-11 w-full items-center gap-2.5 rounded-control px-2.5 font-semibold text-[13.5px] text-ink lg:h-9',
                   'hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',

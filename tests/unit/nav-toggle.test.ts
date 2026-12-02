@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { isGroupOpen, revealCurrentGroup } from '@/lib/nav-toggle';
+import { isGroupOpen, parseNavToggles, revealCurrentGroup } from '@/lib/nav-toggle';
 
 describe('sidebar group state', () => {
-  it('opens the group holding the current page when untouched', () => {
-    expect(isGroupOpen({}, 'sell', 'sell')).toBe(true);
-    expect(isGroupOpen({}, 'stock', 'sell')).toBe(false);
+  it('opens the current group and the daily groups when untouched', () => {
+    expect(isGroupOpen({}, 'buy', 'buy')).toBe(true);
+    expect(isGroupOpen({}, 'stock', 'buy')).toBe(true);
+    expect(isGroupOpen({}, 'shop', 'buy')).toBe(false);
+  });
+
+  it('reads only boolean toggles from storage', () => {
+    expect(parseNavToggles('{"sell":false,"buy":"x"}')).toEqual({ sell: false });
+    expect(parseNavToggles('not json')).toEqual({});
+    expect(parseNavToggles(null)).toEqual({});
+    expect(parseNavToggles('[true]')).toEqual({});
   });
 
   it('respects a manual choice while staying on the same page', () => {
