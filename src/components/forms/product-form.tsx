@@ -633,7 +633,7 @@ export function ProductForm({
             title={quick ? 'Price and options' : 'Variants'}
             hint={
               quick
-                ? 'Sell price in US$. Add options for each tuning, connector or colour.'
+                ? `Sell price in ${catalog.srdPrices ? 'USD or SRD' : 'US$'}. Add options for each tuning, connector or colour.`
                 : 'What is stocked and sold. One per colour, size or pack.'
             }
             action={
@@ -716,7 +716,7 @@ export function ProductForm({
                     {catalog.srdPrices || variant.priceCurrency === 'SRD' ? (
                       <Select
                         aria-label="Currency of the sell price"
-                        className="w-[76px] shrink-0"
+                        className="w-[88px] shrink-0"
                         value={variant.priceCurrency}
                         onChange={(event) =>
                           setVariant(variant.key, {
@@ -834,79 +834,84 @@ export function ProductForm({
                     </label>
                   </>
                 )}
-                <label className="flex min-h-11 items-center gap-2 text-[12px] text-ink-3 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
-                  <input
-                    type="radio"
-                    name="default-variant"
-                    checked={variant.isDefault}
-                    onChange={() =>
-                      setValues((current) => ({
-                        ...current,
-                        variants: current.variants.map((item) => ({
-                          ...item,
-                          isDefault: item.key === variant.key,
-                        })),
-                      }))
-                    }
-                    className="mt-0.5 size-4 shrink-0 accent-[var(--nx-accent)]"
-                  />{' '}
-                  Default
-                </label>
-                <div className="flex items-end gap-0.5 pb-0.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move ${variant.name || 'variant'} earlier`}
-                    disabled={index === 0}
-                    onClick={() =>
-                      setValues((current) => {
-                        const next = [...current.variants];
-                        [next[index - 1], next[index]] = [
-                          next[index] as VariantRow,
-                          next[index - 1] as VariantRow,
-                        ];
-                        return { ...current, variants: next };
-                      })
-                    }
-                  >
-                    <ArrowUp className="size-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Move ${variant.name || 'variant'} later`}
-                    disabled={index === values.variants.length - 1}
-                    onClick={() =>
-                      setValues((current) => {
-                        const next = [...current.variants];
-                        [next[index], next[index + 1]] = [
-                          next[index + 1] as VariantRow,
-                          next[index] as VariantRow,
-                        ];
-                        return { ...current, variants: next };
-                      })
-                    }
-                  >
-                    <ArrowDown className="size-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Remove variant"
-                    disabled={values.variants.length === 1}
-                    onClick={() =>
-                      setValues((current) => ({
-                        ...current,
-                        variants: current.variants.filter((v) => v.key !== variant.key),
-                      }))
-                    }
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
+                {/* Default, reorder and remove only mean something once there are two options. */}
+                {values.variants.length > 1 ? (
+                  <>
+                    <label className="flex min-h-11 items-center gap-2 text-[12px] text-ink-3 sm:min-h-0 sm:items-end sm:pb-1 sm:text-[11px]">
+                      <input
+                        type="radio"
+                        name="default-variant"
+                        checked={variant.isDefault}
+                        onChange={() =>
+                          setValues((current) => ({
+                            ...current,
+                            variants: current.variants.map((item) => ({
+                              ...item,
+                              isDefault: item.key === variant.key,
+                            })),
+                          }))
+                        }
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--nx-accent)]"
+                      />{' '}
+                      Default
+                    </label>
+                    <div className="flex items-end gap-0.5 pb-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Move ${variant.name || 'variant'} earlier`}
+                        disabled={index === 0}
+                        onClick={() =>
+                          setValues((current) => {
+                            const next = [...current.variants];
+                            [next[index - 1], next[index]] = [
+                              next[index] as VariantRow,
+                              next[index - 1] as VariantRow,
+                            ];
+                            return { ...current, variants: next };
+                          })
+                        }
+                      >
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Move ${variant.name || 'variant'} later`}
+                        disabled={index === values.variants.length - 1}
+                        onClick={() =>
+                          setValues((current) => {
+                            const next = [...current.variants];
+                            [next[index], next[index + 1]] = [
+                              next[index + 1] as VariantRow,
+                              next[index] as VariantRow,
+                            ];
+                            return { ...current, variants: next };
+                          })
+                        }
+                      >
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Remove variant"
+                        disabled={values.variants.length === 1}
+                        onClick={() =>
+                          setValues((current) => ({
+                            ...current,
+                            variants: current.variants.filter((v) => v.key !== variant.key),
+                          }))
+                        }
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </>
+                ) : null}
                 {quick ? (
                   <details className="rounded-control border border-line-subtle px-3 py-2 sm:col-span-6">
                     <summary className="cursor-pointer text-[12.5px] text-ink-3">
