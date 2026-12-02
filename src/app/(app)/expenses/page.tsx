@@ -1,4 +1,4 @@
-import { Coins } from 'lucide-react';
+import { Coins, Plus } from 'lucide-react';
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -38,6 +38,7 @@ import {
 } from '@/lib/expense-classification';
 import { formatDate, humanise } from '@/lib/format';
 import { expenseQuerySchema, parseListParams, type RawSearchParams } from '@/lib/list-params';
+import type { CurrencyCode } from '@/lib/money';
 import { listExpenses } from '@/server/queries/lists';
 import { listExpenseCategoryOptions, listWalletBalanceChoices } from '@/server/queries/pickers';
 
@@ -61,7 +62,9 @@ export default function ExpensesPage({
           <>
             <ExportCsvLink entity="expenses" searchParams={searchParams} />
             <Button asChild variant="secondary">
-              <Link href={'/expenses/recurring' as Route}>Recurring schedules</Link>
+              <Link href={'/expenses/recurring' as Route}>
+                Recurring<span className="max-sm:hidden"> schedules</span>
+              </Link>
             </Button>
             <Suspense
               fallback={
@@ -103,9 +106,12 @@ async function ExpensesTable({ searchParams }: { searchParams: Promise<RawSearch
         title="No expenses logged"
         description="Marketing, software, transport and packaging go here. They reduce the net result on the Overview but never touch the cost of a product."
         action={
-          <Suspense fallback={null}>
-            <ExpenseTrigger />
-          </Suspense>
+          // Opens the header's sheet: a second ExpenseSheet here would open alongside it on ?new=1.
+          <Button asChild variant="primary">
+            <Link href={'/expenses?new=1' as Route} scroll={false}>
+              <Plus className="size-4" /> Log expense
+            </Link>
+          </Button>
         }
       />
     );
@@ -205,6 +211,16 @@ async function ExpensesTable({ searchParams }: { searchParams: Promise<RawSearch
                   </TD>
                   <TD numeric>
                     <Money cents={row.amountUsdCents} size="sm" />
+                    {row.currency !== 'USD' ? (
+                      <span className="block text-[11px]">
+                        <Money
+                          cents={row.amountCents}
+                          currency={row.currency as CurrencyCode}
+                          size="sm"
+                          tone="muted"
+                        />
+                      </span>
+                    ) : null}
                   </TD>
                   <TD className="text-right">
                     <ExpenseActions
@@ -270,7 +286,19 @@ async function ExpensesTable({ searchParams }: { searchParams: Promise<RawSearch
                   </span>
                 ) : null}
               </span>
-              <Money cents={row.amountUsdCents} size="sm" className="shrink-0" />
+              {/* What was actually paid, with the USD it counts as underneath. */}
+              <span className="shrink-0 text-right">
+                <Money
+                  cents={row.amountCents}
+                  currency={row.currency as CurrencyCode}
+                  size="sm"
+                />
+                {row.currency !== 'USD' ? (
+                  <span className="block text-[11px]">
+                    <Money cents={row.amountUsdCents} size="sm" tone="muted" />
+                  </span>
+                ) : null}
+              </span>
             </MobileRowHeader>
             <MobileRowMeta>
               <MobileRowMetaItem label="Classification">

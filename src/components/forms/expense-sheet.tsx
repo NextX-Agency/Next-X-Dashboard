@@ -237,13 +237,16 @@ export function ExpenseSheet({
             <Field label="Financial classification" htmlFor="classification" required>
               <Select
                 id="classification"
-                value={classification}
+                // The empty placeholder lets the browser stop the submit here, before the server refuses it.
+                value={classification === 'unclassified' ? '' : classification}
                 required
                 onChange={(event) =>
                   setClassification(event.target.value as ExpenseClassification)
                 }
               >
-                <option value="unclassified">Choose how this affects the business</option>
+                <option value="" disabled>
+                  Choose how this affects the business
+                </option>
                 {EXPENSE_CLASSIFICATIONS.filter((value) => value !== 'unclassified').map(
                   (value) => (
                     <option key={value} value={value}>
