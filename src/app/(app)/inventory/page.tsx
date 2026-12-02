@@ -558,15 +558,18 @@ async function StockTable({ searchParams }: { searchParams: Promise<RawSearchPar
                     <InlinePrice productName={label} variants={[lite]} />
                   </span>
                 </MobileRowMetaItem>
-                <MobileRowMetaItem label="Available">
-                  <span className={cn(row.available < 0 && 'text-negative')}>
-                    {row.available}
-                  </span>
-                </MobileRowMetaItem>
-                <MobileRowMetaItem label="Reserved">{row.reserved || '—'}</MobileRowMetaItem>
-                <MobileRowMetaItem label="Value">
-                  {formatMoney(row.valueCents)}
-                </MobileRowMetaItem>
+                {/* On a phone only what differs from On hand: holds and what is left to sell.
+                    Stock value is in the desktop table. */}
+                {row.reserved > 0 || row.available !== row.onHand ? (
+                  <>
+                    <MobileRowMetaItem label="Available">
+                      <span className={cn(row.available < 0 && 'text-negative')}>
+                        {row.available}
+                      </span>
+                    </MobileRowMetaItem>
+                    <MobileRowMetaItem label="Reserved">{row.reserved || '—'}</MobileRowMetaItem>
+                  </>
+                ) : null}
                 <MobileRowMetaItem label="Last movement">
                   {formatRelative(row.lastMovementAt)}
                 </MobileRowMetaItem>
